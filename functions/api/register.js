@@ -39,48 +39,6 @@ function getCurrentEventDate(date = new Date()) {
   return target.toISOString().slice(0, 10);
 }
 
-function normalizeEmail(email) {
-  return String(email || "").trim().toLowerCase();
-}
-
-function getSupabaseUrl(env) {
-  return String(env.SUPABASE_URL || DEFAULT_SUPABASE_URL).replace(/\/$/, "");
-}
-
-async function callSupabaseFunction(env, name, body) {
-  const supabaseUrl = getSupabaseUrl(env);
-
-  if (!supabaseUrl) {
-    throw new Error("Supabase URL is not configured");
-  }
-
-  const response = await fetch(`${supabaseUrl}/functions/v1/${name}`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(body),
-  });
-  const data = await response.json().catch(() => ({}));
-
-  if (!response.ok || data.success === false) {
-    throw new Error(data.error || `Supabase function failed: ${response.status}`);
-  }
-
-  return data;
-}
-
-async function upsertSupabaseRegistration(env, payload) {
-  return callSupabaseFunction(env, "register-party", {
-    eventDate: payload.event_date,
-    name: payload.name,
-    email: payload.email,
-    phone: payload.phone || null,
-    food_registration: payload.food_registration,
-    message: payload.message || null,
-  });
-}
-
 export async function onRequest(context) {
   const { request, env } = context;
   const headers = {
@@ -99,30 +57,33 @@ export async function onRequest(context) {
     return json({ error: "Method not allowed" }, { status: 405 }, headers);
   }
 
+  const body = await request.json().catch(() => null);
+  const name = typeof body?.name === "string" ? body.name.trim() : "";
+  const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+  if (!name || !email) {
+    return json({ success: false, error: "Missing required fields" }, { status: 400 }, headers);
+  }
+
+  const eventDate = getCurrentEventDate();
+  const supabaseUrl = String(env.SUPABASE_URL || DEFAULT_SUPABASE_URL).replace(/\/$/, "");
   try {
-    const body = await request.json();
-    const email = normalizeEmail(body.email);
-
-    if (!body.name || !email) {
-      return json({ success: false, error: "Missing required fields" }, { status: 400 }, headers);
+    const response = await fetch(`${supabaseUrl}/functions/v1/register-party`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        eventDate, name, email,
+        phone: body.phone || null,
+        food_registration: body.food_registration,
+        message: body.message || null,
+      }),
+    });
+    const data = await response.json();
+    if (!response.ok || data.success !== true) {
+      return json({ success: false, error: data.error || "Registration failed" },
+        { status: response.ok ? 502 : response.status }, headers);
     }
-
-    const eventDate = getCurrentEventDate();
-    const payload = {
-      ...body,
-      email,
-      event_date: eventDate,
-    };
-
-    const data = await upsertSupabaseRegistration(env, payload);
-
-    return json({
-      ...data,
-      eventDate: data.eventDate || eventDate,
-      supabaseSaved: true,
-    }, { status: 200 }, headers);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Server error";
-    return json({ success: false, error: message }, { status: 500 }, headers);
+    return json({ ...data, eventDate: data.eventDate || eventDate, supabaseSaved: true }, {}, headers);
+  } catch {
+    return json({ success: false, error: "Registration unavailable" }, { status: 502 }, headers);
   }
 }

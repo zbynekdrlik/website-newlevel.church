@@ -655,7 +655,6 @@ collections:
                   label: "Telef\u00f3n po uz\u00e1vierke",
                   widget: string,
                 }
-              - { name: foodRegistrationBaseCount, label: "Počiatočný počet registrovaných na jedlo", widget: number, value_type: int, min: 0, hint: "Aktuálny ručne nastavený základ. Nové online registrácie na jedlo sa pripočítajú k tomuto číslu." }
           - name: activities
             label: "Aktivity"
             widget: list

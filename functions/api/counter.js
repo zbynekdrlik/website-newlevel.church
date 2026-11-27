@@ -68,7 +68,7 @@ async function countSupabaseFoodRegistrations(env, eventDate) {
   });
   const data = await response.json().catch(() => ({}));
 
-  if (!response.ok || data.success === false || !Number.isFinite(Number(data.count))) {
+  if (!response.ok || data.success === false || !Number.isSafeInteger(data.count) || data.count < 0) {
     throw new Error(data.error || `Supabase count failed: ${response.status}`);
   }
 

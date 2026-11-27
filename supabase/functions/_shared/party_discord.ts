@@ -6,15 +6,11 @@ type Notification = {
 
 type Registration = {
   event_id: string;
-  contact_id: string;
+  attendee_name: string | null;
+  attendee_email: string | null;
+  attendee_phone: string | null;
   wants_food: boolean;
   message: string | null;
-};
-
-type Contact = {
-  name: string | null;
-  email: string | null;
-  phone: string | null;
 };
 
 export function cleanDiscordText(
@@ -41,7 +37,6 @@ function discordEventDate(value: string) {
 }
 
 function discordPayload(
-  contact: Contact,
   registration: Registration,
   eventDate: string,
   count: number | null,
@@ -56,12 +51,12 @@ function discordPayload(
       fields: [
         {
           name: "Meno",
-          value: cleanDiscordText(contact.name, "neuvedené", 120),
+          value: cleanDiscordText(registration.attendee_name, "neuvedené", 120),
           inline: true,
         },
         {
           name: "Telefón",
-          value: cleanDiscordText(contact.phone, "neuvedené", 32),
+          value: cleanDiscordText(registration.attendee_phone, "neuvedené", 32),
           inline: true,
         },
         {
@@ -71,7 +66,11 @@ function discordPayload(
         },
         {
           name: "Email",
-          value: cleanDiscordText(contact.email, "neuvedené", 254),
+          value: cleanDiscordText(
+            registration.attendee_email,
+            "neuvedené",
+            254,
+          ),
           inline: true,
         },
         { name: "Termín", value: discordEventDate(eventDate), inline: true },
@@ -121,22 +120,16 @@ export async function dispatchPartyDiscordNotifications(
     try {
       const { data: registration, error: registrationError } = await admin
         .schema("invitation").from("party_registrations")
-        .select("event_id,contact_id,wants_food,message")
+        .select(
+          "event_id,attendee_name,attendee_email,attendee_phone,wants_food,message",
+        )
         .eq("id", notification.registration_id).single();
       if (registrationError || !registration) {
         throw new Error("registration_unavailable");
       }
 
-      const [contactResult, eventResult] = await Promise.all([
-        admin.schema("invitation").from("contacts")
-          .select("name,email,phone").eq("id", registration.contact_id)
-          .single(),
-        admin.schema("invitation").from("party_events")
-          .select("event_date").eq("id", registration.event_id).single(),
-      ]);
-      if (contactResult.error || !contactResult.data) {
-        throw new Error("contact_unavailable");
-      }
+      const eventResult = await admin.schema("invitation").from("party_events")
+        .select("event_date").eq("id", registration.event_id).single();
       if (eventResult.error || !eventResult.data) {
         throw new Error("event_unavailable");
       }
@@ -157,7 +150,6 @@ export async function dispatchPartyDiscordNotifications(
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(discordPayload(
-          contactResult.data as Contact,
           registration as Registration,
           eventDate,
           registrationCount,
@@ -186,7 +178,7 @@ export async function dispatchPartyDiscordNotifications(
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
       failure =
-        /^(registration_unavailable|contact_unavailable|event_unavailable|webhook_not_configured|discord_http_\d{3}|status_update_failed)$/
+        /^(registration_unavailable|event_unavailable|webhook_not_configured|discord_http_\d{3}|status_update_failed)$/
             .test(message)
           ? message
           : "network_error";

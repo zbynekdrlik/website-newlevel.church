@@ -152,13 +152,18 @@
   registration trigger queues each alert in `invitation.party_discord_notifications`;
   `register-party` sends immediately and `dispatch-message-cron` retries failures.
   Do not reintroduce n8n into this path.
-- Youth cancellation requests use the registered email and a one-hour signed
-  link from `register-party`; confirmation deletes only the unchanged registration.
-  The Cloudflare proxy is `functions/api/cancel-registration.js`. Keep the token
-  in the URL fragment and the signing key on the server.
-- The public Party food counter reads `GET register-party` so
-  `invitation.party_registrations` remains the source of truth; Cloudflare KV is
-  only a legacy availability fallback.
+- A Party registration belongs to one normalized attendee name per event and
+  contact. Names, emails and phones for Discord are snapshots on the registration.
+  Matching retries keep the row and outbox generation. The shared contact remains
+  the invitation recipient. Apply `20261127120000_party_attendees.sql` before
+  deploying `register-party`, `dispatch-message-cron` and the Youth page.
+- Youth cancellation requests use the submitted email and send a named, one-hour
+  signed link per attendee for the event. Confirmation deletes only the unchanged
+  registration. The Cloudflare proxy is `functions/api/cancel-registration.js`.
+  Keep tokens in the URL fragment and the signing key on the server.
+- The Youth food counter displays confirmed Supabase registration counts only.
+  The `/api/counter` legacy KV fallback counts distinct emails and cannot
+  represent multiple attendees sharing an address.
 - Discord registration notifications show the total registrations for that
   event date, including people who did not request food. Count registration
   rows, not the food counter.

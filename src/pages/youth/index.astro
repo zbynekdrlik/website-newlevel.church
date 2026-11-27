@@ -66,7 +66,6 @@ const countdownTitleLines = page.countdown.title === 'Registrácia sa uzatvára 
   ? ['Registrácia', 'sa uzatvára o']
   : [page.countdown.title];
 const youthInstagramUrl = general.social.instagramYouth;
-const foodRegistrationBaseCount = Number(page.countdown.foodRegistrationBaseCount ?? 0);
 const instagramIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.16c3.2 0 3.58.01 4.85.07 3.25.15 4.77 1.69 4.92 4.92.06 1.27.07 1.65.07 4.85s-.01 3.58-.07 4.85c-.15 3.25-1.67 4.77-4.92 4.92-1.27.06-1.65.07-4.85.07s-3.58-.01-4.85-.07c-3.25-.15-4.77-1.67-4.92-4.92-.06-1.27-.07-1.65-.07-4.85s.01-3.58.07-4.85c.15-3.25 1.67-4.77 4.92-4.92 1.27-.06 1.65-.07 4.85-.07Zm0 2.13c-3.15 0-3.52.01-4.75.07-2.17.1-2.79 1.13-2.89 2.89-.06 1.23-.07 1.6-.07 4.75s.01 3.52.07 4.75c.1 1.76.72 2.79 2.89 2.89 1.23.06 1.6.07 4.75.07s3.52-.01 4.75-.07c2.17-.1 2.79-1.13 2.89-2.89.06-1.23.07-1.6.07-4.75s-.01-3.52-.07-4.75c-.1-1.76-.72-2.79-2.89-2.89-1.23-.06-1.6-.07-4.75-.07Zm0 3.55a4.16 4.16 0 1 1 0 8.32 4.16 4.16 0 0 1 0-8.32Zm0 2.13a2.03 2.03 0 1 0 0 4.06 2.03 2.03 0 0 0 0-4.06Zm4.4-3.75a1.38 1.38 0 1 1 0 2.76 1.38 1.38 0 0 1 0-2.76Z"></path></svg>';
 ---
 
@@ -256,7 +255,7 @@ const instagramIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 
               <span aria-hidden="true">uzavretá</span>
             </h2>
             <div class="deadline-counter">
-              <span id="deadline-counter-value" class="deadline-counter-number">{foodRegistrationBaseCount}</span>
+              <span id="deadline-counter-value" class="deadline-counter-number">—</span>
               <span>registrovaných na jedlo</span>
             </div>
             <p>Ak sa chceš ešte prihlásiť, zavolaj nám:</p>
@@ -270,7 +269,7 @@ const instagramIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 
         </div>
 
         <div id="counter-poster" class="counter-poster">
-          <span id="counter-value" class="counter-number">{foodRegistrationBaseCount}</span>
+          <span id="counter-value" class="counter-number">—</span>
           <span>registrovaných na jedlo</span>
         </div>
       </div>
@@ -518,7 +517,7 @@ const instagramIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 
       <div class="registration-poster-wrap">
       <div class="registration-poster-header">
         <h2>{page.registration.formTitle}</h2>
-        <p>Zaregistruj sa a príď v piatok!</p>
+        <p>Prihlasuješ aj niekoho ďalšieho? Vyplň formulár pre každého zvlášť. E-mail aj telefón môžete použiť rovnaký.</p>
       </div>
       <div class="registration-poster-layout">
         <!-- Info Panel -->
@@ -566,7 +565,7 @@ const instagramIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 
         <!-- Form Card -->
         <div class="registration-form-poster">
           <div class="registration-form-inner">
-            <div id="form-success" class="hidden registration-message registration-message-success">
+            <div id="form-success" role="status" class="hidden registration-message registration-message-success">
               <p>Super! Registrácia úspešná. Tešíme sa na teba v piatok!</p>
             </div>
             <div id="form-error" class="hidden registration-message registration-message-error">
@@ -574,8 +573,8 @@ const instagramIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 
             </div>
             <form id="party-form" class="registration-form">
               <div class="registration-field">
-                <label for="party-name">Meno</label>
-                <input type="text" id="party-name" name="name" required autocomplete="name" placeholder="Tvoje meno">
+                <label for="party-name">Meno a priezvisko účastníka</label>
+                <input type="text" id="party-name" name="name" required maxlength="120" autocomplete="name" placeholder="Meno a priezvisko">
               </div>
               <div class="registration-field">
                 <label for="party-email">Email</label>
@@ -602,7 +601,7 @@ const instagramIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 
               <form id="cancel-request-form" class="cancellation-form" hidden>
                 <label for="cancel-email">Registračný e-mail</label>
                 <input type="email" id="cancel-email" name="email" required autocomplete="email" inputmode="email" placeholder="tvoj@email.sk">
-                <p>Pošleme ti odkaz na potvrdenie odhlásenia.</p>
+                <p>Na tento e-mail pošleme samostatný odkaz pre každého prihláseného.</p>
                 <button type="submit" id="cancel-request-submit">Poslať odhlasovací odkaz</button>
               </form>
               <div id="cancel-confirm" class="cancellation-confirm" hidden>
@@ -3043,13 +3042,12 @@ const items=document.querySelectorAll(".gallery-item"),lb=document.getElementByI
   const counterPoster = document.getElementById('counter-poster');
   const counterEl = document.getElementById('counter-value');
   const deadlineCounterEl = document.getElementById('deadline-counter-value');
-  const fallbackFoodRegistrationCount = Number(counterEl?.textContent || deadlineCounterEl?.textContent || 0);
+  let latestCountRequest = 0;
 
   function setCounterValue(value, animate = false) {
-    const count = Number.isFinite(Number(value)) ? Number(value) : fallbackFoodRegistrationCount;
     [counterEl, deadlineCounterEl].forEach((el) => {
       if (!el) return;
-      el.textContent = String(count);
+      el.textContent = String(value);
       if (animate) {
         el.classList.remove('counter-pop');
         void el.offsetWidth;
@@ -3059,6 +3057,7 @@ const items=document.querySelectorAll(".gallery-item"),lb=document.getElementByI
   }
 
   async function loadFoodRegistrationCount(animate = false) {
+    const requestId = ++latestCountRequest;
     try {
       const res = await fetch(`/api/counter?ts=${Date.now()}`, {
         headers: { Accept: 'application/json' },
@@ -3068,11 +3067,11 @@ const items=document.querySelectorAll(".gallery-item"),lb=document.getElementByI
       if (!res.ok) throw new Error('Counter request failed');
 
       const data = await res.json();
-      if (typeof data.count !== 'number') throw new Error('Invalid counter response');
-
-      setCounterValue(data.count, animate);
+      if (requestId === latestCountRequest && data.source === 'SUPABASE_PARTY_REGISTRATIONS' && Number.isSafeInteger(data.count)) {
+        setCounterValue(data.count, animate);
+      }
     } catch {
-      setCounterValue(fallbackFoodRegistrationCount, false);
+      // Keep the last confirmed number (or the initial dash) while the counter is unavailable.
     }
   }
 
@@ -3322,8 +3321,11 @@ form?.addEventListener("submit",async(e)=>{
           el.classList.add("counter-pop");
         });
       }
-      successMsg?.classList.remove("hidden");
+      successMsg.querySelector("p").textContent=`${fd.name.trim()} má potvrdenú účasť na piatok.`;
+      successMsg.classList.remove("hidden");
       form.reset();
+      form.elements.email.value=fd.email;
+      form.elements.phone.value=fd.phone||"";
       window.dispatchEvent(new CustomEvent("party-counter-refresh"));
     }else{
       console.error("Party registration failed",data);

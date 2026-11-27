@@ -7,6 +7,7 @@ type PartyEmailOptions = {
   ctaUrl?: string;
   ctaLabel?: string;
   showCta?: boolean;
+  links?: { url: string; label: string }[];
   imageUrl?: string;
 };
 
@@ -60,6 +61,9 @@ export function renderPartyEmailHtml(
                 <a href="${ctaUrl}" style="display:inline-block;padding:14px 24px;border-radius:8px;background-color:#2563eb;color:#ffffff;font-size:16px;font-weight:700;line-height:1.25;text-align:center;text-decoration:none;">${ctaLabel}</a>
               </td></tr>
             </table>`;
+  const links = (options.links ?? []).map(({ url, label }) =>
+    `<p><a href="${escapeHtml(url)}">${escapeHtml(label)}</a></p>`
+  ).join("");
   const imageUrl = options.imageUrl ? escapeHtml(options.imageUrl) : "";
   const inlineImage = imageUrl
     ? `<p style="margin:24px 0 0;">
@@ -83,7 +87,7 @@ export function renderPartyEmailHtml(
             <tr><td style="padding:0 0 18px;color:#4b5563;font-size:14px;font-weight:700;">New Level Youth</td></tr>
             <tr><td style="color:#1f2937;font-size:16px;line-height:1.6;">${
     textToHtml(body)
-  }${inlineImage}${ctaButton}</td></tr>
+  }${links}${inlineImage}${ctaButton}</td></tr>
             <tr><td style="padding-top:28px;color:#6b7280;font-size:13px;line-height:1.5;">New Level Church · Spišská Nová Ves</td></tr>
           </table>
         </td>

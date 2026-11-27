@@ -34,6 +34,29 @@ Deno.test("renders an optional, prominent RSVP link safely", () => {
   }
 });
 
+Deno.test("renders separate, escaped cancellation links for a shared mailbox", () => {
+  const html = renderPartyEmailHtml("Odhlásenie", "Vyber osobu.", {
+    links: [
+      {
+        label: "Odhlásiť – Eva <Nová>",
+        url: "https://example.test/#cancel=one",
+      },
+      { label: "Odhlásiť – Peter", url: "https://example.test/#cancel=two" },
+    ],
+    showCta: false,
+  });
+  for (
+    const link of [
+      'href="https://example.test/#cancel=one">Odhlásiť – Eva &lt;Nová&gt;</a>',
+      'href="https://example.test/#cancel=two">Odhlásiť – Peter</a>',
+    ]
+  ) {
+    if (!html.includes(link)) {
+      throw new Error("Missing named cancellation link");
+    }
+  }
+});
+
 Deno.test("sends the Resend idempotency key", async () => {
   const originalFetch = globalThis.fetch;
   const originalApiKey = Deno.env.get("RESEND_API_KEY");

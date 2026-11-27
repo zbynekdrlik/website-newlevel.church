@@ -2,6 +2,7 @@ import {
   corsHeaders,
   createAdminClient,
   json,
+  normalizeContact,
   readJsonBody,
   readServiceKey,
   validateRequestBasics,
@@ -58,15 +59,14 @@ Deno.serve(async (req) => {
       "get_party_food_registration_count",
       { p_event_date: eventDate },
     );
-    if (error) {
+    if (error || !Number.isSafeInteger(data) || data < 0) {
       return json(req, { success: false, error: "Count failed" }, 500);
     }
 
-    const count = Number(data);
     return json(req, {
       success: true,
       eventDate,
-      count: Number.isFinite(count) ? count : 0,
+      count: data,
     });
   }
 
@@ -94,70 +94,60 @@ Deno.serve(async (req) => {
     }
 
     const eventDate = nextFridayDate();
-    const contact = await admin.schema("invitation").from("contacts")
-      .select("id").eq("email", email).maybeSingle();
-    if (contact.error) {
-      console.error("Party cancellation lookup failed", contact.error.code);
+    const registrations = await admin.schema("invitation")
+      .from("party_registrations")
+      .select("id,registered_at,attendee_name,party_events!inner(event_date)")
+      .eq("attendee_email", email)
+      .eq("party_events.event_date", eventDate)
+      .order("attendee_name").order("id");
+    if (registrations.error) {
+      console.error(
+        "Party cancellation lookup failed",
+        registrations.error.code,
+      );
       return json(
         req,
         { success: false, error: "Cancellation request failed" },
         500,
       );
     }
-    if (contact.data) {
-      const event = await admin.schema("invitation").from("party_events")
-        .select("id").eq("event_date", eventDate).maybeSingle();
-      if (event.error) {
-        console.error(
-          "Party cancellation event lookup failed",
-          event.error.code,
-        );
-        return json(req, {
-          success: false,
-          error: "Cancellation request failed",
-        }, 500);
-      }
-      if (event.data) {
-        const registration = await admin.schema("invitation")
-          .from("party_registrations").select("id,registered_at")
-          .eq("event_id", event.data.id)
-          .eq("contact_id", contact.data.id).maybeSingle();
-        if (registration.error) {
-          console.error(
-            "Party cancellation registration lookup failed",
-            registration.error.code,
-          );
-          return json(req, {
-            success: false,
-            error: "Cancellation request failed",
-          }, 500);
-        }
-        if (registration.data) {
+
+    const subject = "Odhlásenie z New Level Youth";
+    const message =
+      "Vyber osobu, ktorú chceš odhlásiť z piatkovej Youth, a potvrď odhlásenie. Každý odkaz platí 1 hodinu. Ak si o odhlásenie nepožiadal(a), tento e-mail ignoruj.";
+    // Keep even a large group's plain-text emails within the provider helper's 5,000-character limit.
+    const rows = registrations.data;
+    for (let start = 0; start < rows.length; start += 8) {
+      const links = await Promise.all(
+        rows.slice(start, start + 8).map(async (row) => {
           const token = await createCancellationToken({
-            registrationId: registration.data.id,
-            registeredAt: registration.data.registered_at,
+            registrationId: row.id,
+            registeredAt: row.registered_at,
             eventDate,
           }, readServiceKey());
-          const url =
-            `https://newlevel.church/youth/#registracia?cancel=${token}`;
-          const subject = "Odhlásenie z New Level Youth";
-          const message =
-            "Ak sa chceš odhlásiť z piatkovej Youth, otvor tento odkaz a potvrď odhlásenie. Odkaz platí 1 hodinu. Ak si o odhlásenie nepožiadal(a), tento e-mail ignoruj.";
-          const sent = await sendEmail(
-            email,
-            subject,
-            `${message}\n\n${url}`,
-            renderPartyEmailHtml(subject, message, {
-              ctaUrl: url,
-              ctaLabel: "Potvrdiť odhlásenie",
-              preheader: "Odkaz na odhlásenie z Youth",
-            }),
-            { timeoutMs: 10000 },
-          );
-          if (!sent.ok) {
-            console.error("Party cancellation email failed", sent.errorCode);
-          }
-        }
+          return {
+            url: `https://newlevel.church/youth/#registracia?cancel=${token}`,
+            label: row.attendee_name
+              ? `Odhlásiť – ${row.attendee_name}`
+              : "Odhlásiť osobu",
+          };
+        }),
+      );
+      const sent = await sendEmail(
+        email,
+        subject,
+        [message, ...links.map(({ label, url }) => `${label}\n${url}`)].join(
+          "\n\n",
+        ),
+        renderPartyEmailHtml(subject, message, {
+          links,
+          showCta: false,
+          preheader: subject,
+        }),
+        { timeoutMs: 10000 },
+      );
+      if (!sent.ok) {
+        console.error("Party cancellation email failed", sent.errorCode);
       }
     }
     // The response does not reveal whether an address is registered.
@@ -201,6 +191,17 @@ Deno.serve(async (req) => {
     ? body.eventDate
     : nextFridayDate();
 
+  const contact = normalizeContact({
+    name: body.name ?? body.fullName ?? body.full_name,
+    email: body.email,
+    phone: body.phone,
+  }, "party-registration");
+  if (!contact.ok || !contact.data.name) {
+    return json(req, {
+      success: false,
+      error: contact.ok ? "Name is required" : contact.error,
+    }, 400);
+  }
   const wantsFood = boolish(
     body.food_registration ?? body.wantsFood ?? body.food,
   );
@@ -208,9 +209,10 @@ Deno.serve(async (req) => {
     "upsert_party_registration",
     {
       p_event_date: eventDate,
-      p_name: body.name ?? body.fullName ?? body.full_name ?? null,
-      p_email: body.email ?? null,
-      p_phone: body.phone ?? null,
+      p_name: contact.data.name,
+      p_email: contact.data.email,
+      // Match legacy phone-only registrations using the same local or international input.
+      p_phone: typeof body.phone === "string" ? body.phone.trim() : null,
       p_wants_food: wantsFood,
       p_message: typeof body.message === "string" ? body.message : null,
       p_source: "party-registration",
@@ -218,7 +220,11 @@ Deno.serve(async (req) => {
   );
 
   if (error) {
-    return json(req, { success: false, error: "Registration failed" }, 500);
+    const invalid = error.code === "22023";
+    return json(req, {
+      success: false,
+      error: invalid ? "Invalid registration" : "Registration failed",
+    }, invalid ? 400 : 500);
   }
 
   const discord = await dispatchPartyDiscordNotifications(
@@ -226,20 +232,25 @@ Deno.serve(async (req) => {
     1,
     registrationId as string,
   );
-  let count: number | null = null;
-  if (wantsFood) {
-    const { data } = await (admin as any).rpc(
-      "get_party_food_registration_count",
-      { p_event_date: eventDate },
-    );
-    const parsedCount = Number(data);
-    if (Number.isFinite(parsedCount)) count = parsedCount;
+  let notificationSent = discord.sent > 0;
+  if (discord.ok && discord.processed === 0) {
+    // An unchanged retry has no new outbox entry to dispatch.
+    const notification = await admin.schema("invitation")
+      .from("party_discord_notifications").select("status")
+      .eq("registration_id", registrationId).maybeSingle();
+    notificationSent = notification.data?.status === "sent";
   }
+  const { data: count, error: countError } = await (admin as any).rpc(
+    "get_party_food_registration_count",
+    { p_event_date: eventDate },
+  );
 
   return json(req, {
     success: true,
     eventDate,
-    discordNotification: discord.sent > 0 ? "sent" : "queued",
-    ...(count === null ? {} : { count }),
+    discordNotification: notificationSent ? "sent" : "queued",
+    ...(!countError && Number.isSafeInteger(count) && count >= 0
+      ? { count }
+      : {}),
   });
 });
