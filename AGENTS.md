@@ -89,6 +89,13 @@
   registration deadline is 18 November 2026 at 20:00 Bratislava time, set by
   `20261117190000_site_event_registration_deadline.sql` and mirrored in the
   homepage event data for the form's closed state.
+- Family event forms share `src/layouts/EventRegistrationPage.astro` and
+  `register-site-event`. The server selects the form type from the event row.
+  One family submission stores its name, headcount and optional contribution.
+  Retries use the same request UUID; families with the same surname stay
+  separate. Poster fields are optional on both the homepage and detail page.
+  Apply `20261128120000_site_event_family_registration.sql` before deploying
+  `register-site-event`, `dispatch-message-cron` and the website.
 
 ## Messaging architecture
 

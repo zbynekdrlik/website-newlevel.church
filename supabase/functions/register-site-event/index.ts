@@ -9,6 +9,67 @@ import {
 } from "../_shared/contact.ts";
 import { dispatchSiteEventDiscordNotifications } from "../_shared/site_event_discord.ts";
 
+function registrationDetails(body: Record<string, unknown>, type: string) {
+  if (type === "family") {
+    const name = typeof body.familyName === "string"
+      ? body.familyName.trim()
+      : "";
+    const size = body.partySize;
+    if (
+      name.length < 2 || name.length > 120 || name.includes("\0") ||
+      typeof size !== "number" || !Number.isInteger(size) || size < 1 ||
+      size > 2_147_483_647
+    ) {
+      return { error: "Invalid family name or party size" };
+    }
+
+    const contribution = body.contribution ?? "";
+    if (
+      typeof contribution !== "string" || contribution.trim().length > 500 ||
+      contribution.includes("\0")
+    ) {
+      return { error: "Invalid contribution" };
+    }
+    if (
+      typeof body.requestId !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+        .test(body.requestId)
+    ) {
+      return { error: "Invalid registration request ID" };
+    }
+
+    return {
+      fields: {
+        name,
+        party_size: size,
+        contribution: contribution.trim() || null,
+        request_id: body.requestId,
+      },
+      onConflict: "event_id,request_id",
+    };
+  }
+
+  if (typeof body.wantsFood !== "boolean") {
+    return { error: "Choose whether you want food" };
+  }
+  const contact = normalizeContact(body, "site-event-registration");
+  if (
+    !contact.ok || !contact.data.name || contact.data.name.length < 2 ||
+    !contact.data.email || !contact.data.phone
+  ) {
+    return { error: "Invalid contact details" };
+  }
+  return {
+    fields: {
+      name: contact.data.name,
+      email: contact.data.email,
+      phone: contact.data.phone,
+      wants_food: body.wantsFood,
+    },
+    onConflict: "event_id,email",
+  };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: corsHeaders(req) });
@@ -27,22 +88,6 @@ Deno.serve(async (req) => {
   if (!/^[a-z0-9-]{1,100}$/.test(slug)) {
     return json(req, { success: false, error: "Invalid event" }, 400);
   }
-  if (typeof body.wantsFood !== "boolean") {
-    return json(
-      req,
-      { success: false, error: "Choose whether you want food" },
-      400,
-    );
-  }
-
-  const contact = normalizeContact(body, "site-event-registration");
-  if (
-    !contact.ok || !contact.data.name || contact.data.name.length < 2 ||
-    !contact.data.email || !contact.data.phone
-  ) {
-    return json(req, { success: false, error: "Invalid contact details" }, 400);
-  }
-
   const admin = createAdminClient(readServiceKey());
   if (!admin) {
     return json(
@@ -54,7 +99,7 @@ Deno.serve(async (req) => {
 
   const { data: event, error: eventError } = await admin.schema("invitation")
     .from("site_events")
-    .select("id,status,registration_closes_at")
+    .select("id,status,registration_closes_at,registration_type")
     .eq("slug", slug).maybeSingle();
   if (eventError) {
     console.error("Site event lookup failed", eventError.code);
@@ -74,16 +119,18 @@ Deno.serve(async (req) => {
     return json(req, { success: false, error: "Registration is closed" }, 410);
   }
 
+  const details = registrationDetails(body, event.registration_type);
+  if ("error" in details) {
+    return json(req, { success: false, error: details.error }, 400);
+  }
+
   const { data: registration, error: registrationError } = await admin
     .schema("invitation").from("site_event_registrations")
     .upsert({
       event_id: event.id,
-      name: contact.data.name,
-      email: contact.data.email,
-      phone: contact.data.phone,
-      wants_food: body.wantsFood,
+      ...details.fields,
       updated_at: new Date().toISOString(),
-    }, { onConflict: "event_id,email" })
+    }, { onConflict: details.onConflict })
     .select("id").single();
   if (registrationError || !registration) {
     console.error(

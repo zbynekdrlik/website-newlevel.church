@@ -16,6 +16,18 @@
       "imageAlt": "Plagát podujatia Chlapský večer",
       "registrationUrl": "/akcie/chlapsky-vecer/#prihlaska",
       "url": "/contact"
+    },
+    {
+      "title": "Silvestrovský večer v New Level Church",
+      "slug": "silvestrovsky-vecer-2026-12-31",
+      "date": "2026-12-31",
+      "time": "18:00",
+      "registrationClosesAt": "2026-12-31T18:00:00+01:00",
+      "description": "Príďte s nami privítať nový rok. Stačí jedna prihláška za celú rodinu.",
+      "venue": "New Level Church",
+      "address": "Letná 26, 3. poschodie, Spišská Nová Ves",
+      "registrationUrl": "/akcie/silvestrovsky-vecer/#prihlaska",
+      "url": "/contact"
     }
   ]
 }

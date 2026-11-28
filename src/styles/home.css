@@ -586,6 +586,16 @@
   line-height: 1.35;
 }
 
+.editorial-event__content:only-child {
+  grid-column: 1 / -1;
+}
+
+.editorial-event__content:only-child .editorial-event__title {
+  max-width: 23ch;
+  font-size: clamp(2.5rem, 8vw, 5.5rem);
+  text-wrap: balance;
+}
+
 .editorial-event__description {
   max-width: 32rem;
   margin: 0;

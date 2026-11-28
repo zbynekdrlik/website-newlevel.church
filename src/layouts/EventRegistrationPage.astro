@@ -1,0 +1,138 @@
+---
+import BaseLayout from './BaseLayout.astro';
+import type upcomingEvents from '../content/homepage/upcoming-events.json';
+import { formatEventDate } from '../utils/site-events';
+import '../styles/event-page.css';
+
+interface Props {
+  event: (typeof upcomingEvents.events)[number];
+  title: string;
+  description: string;
+  formIntro: string;
+  successMessage: string;
+}
+
+const { event, title, description, formIntro, successMessage } = Astro.props;
+---
+
+<BaseLayout title={title} description={description} currentPage="akcie">
+  <div class="event-page">
+    <div class="event-page__shell">
+      <a class="event-page__back" href="/#akcie">← Späť na akcie</a>
+      <div class:list={['event-page__layout', { 'event-page__layout--text': !event.image }]}>
+        <div class="event-page__intro">
+          <p class="event-page__kicker">// NEW LEVEL CHURCH · SPIŠSKÁ NOVÁ VES</p>
+          <slot name="title" />
+          {event.tagline && <p class="event-page__tagline">{event.tagline}</p>}
+          <p class="event-page__lead">{event.description}</p>
+          <p class="event-page__details"><strong>{formatEventDate(event.date)} o {event.time}</strong><br />{event.venue}, {event.address}</p>
+          <slot name="deadline" />
+        </div>
+
+        <section class="event-page__registration" id="prihlaska" aria-labelledby="registration-heading">
+          <h2 id="registration-heading">PRIHLÁŠKA</h2>
+          <p class="event-page__feedback" id="event-form-feedback" role="status" tabindex="-1" hidden></p>
+          <p class="event-page__closed" id="event-form-closed" role="status" hidden>Prihlasovanie na túto akciu je ukončené.</p>
+          <form id="event-registration-form" method="post" action="/api/register-event" data-event-slug={event.slug} data-registration-closes-at={event.registrationClosesAt} data-success-message={successMessage}>
+            <p class="event-page__form-intro">{formIntro}</p>
+            <slot />
+            <button class="event-page__submit" type="submit">Odoslať prihlášku <span aria-hidden="true">→</span></button>
+          </form>
+        </section>
+
+        {event.image && <figure class="event-page__poster">
+          <img src={event.image} alt={event.imageAlt} width={event.imageWidth} height={event.imageHeight} />
+        </figure>}
+      </div>
+    </div>
+  </div>
+</BaseLayout>
+
+<script>
+  import { onRegistrationDeadline } from '../utils/site-events';
+
+  const form = document.querySelector<HTMLFormElement>('#event-registration-form');
+  const feedback = document.querySelector<HTMLElement>('#event-form-feedback');
+  const closed = document.querySelector<HTMLElement>('#event-form-closed');
+  const submit = form?.querySelector<HTMLButtonElement>('button[type="submit"]');
+
+  function showFeedback(message: string, state: 'success' | 'error') {
+    if (!feedback) return;
+    feedback.textContent = message;
+    feedback.dataset.state = state;
+    feedback.hidden = false;
+    feedback.focus();
+  }
+
+  if (form && closed && submit) {
+    let familyRequestId: string | undefined;
+    let serverClosed = false;
+    let familyRegistered = false;
+    const closesAt = Date.parse(form.dataset.registrationClosesAt ?? '');
+    const updateRegistrationAvailability = () => {
+      const isClosed = serverClosed || Date.now() >= closesAt;
+      form.hidden = isClosed || familyRegistered;
+      closed.hidden = !isClosed || familyRegistered;
+    };
+    updateRegistrationAvailability();
+    onRegistrationDeadline(form.dataset.registrationClosesAt, updateRegistrationAvailability);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) updateRegistrationAvailability();
+    });
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      updateRegistrationAvailability();
+      if (form.hidden || submit.disabled || !form.reportValidity()) return;
+      feedback?.setAttribute('hidden', '');
+      submit.disabled = true;
+      submit.innerHTML = 'Odosielam…';
+      const fields = new FormData(form);
+
+      try {
+        let details;
+        if (fields.has('familyName')) {
+          familyRequestId ??= crypto.randomUUID();
+          details = {
+            familyName: fields.get('familyName'),
+            partySize: Number(fields.get('partySize')),
+            contribution: fields.get('contribution'),
+            requestId: familyRequestId,
+          };
+        } else {
+          details = {
+            name: fields.get('name'),
+            phone: fields.get('phone'),
+            email: fields.get('email'),
+            wantsFood: fields.get('wantsFood') === 'true',
+          };
+        }
+        const response = await fetch(form.action, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({
+            eventSlug: form.dataset.eventSlug,
+            ...details,
+          }),
+        });
+        const result = await response.json();
+        if (response.ok && result.success) {
+          familyRegistered = fields.has('familyName');
+          updateRegistrationAvailability();
+          showFeedback(form.dataset.successMessage!, 'success');
+          form.reset();
+        } else if (response.status === 410) {
+          serverClosed = true;
+          updateRegistrationAvailability();
+        } else {
+          showFeedback('Prihlášku sa nepodarilo odoslať. Skontroluj údaje a skús to znova.', 'error');
+        }
+      } catch {
+        showFeedback('Spojenie sa nepodarilo. Skús odoslať prihlášku znova.', 'error');
+      } finally {
+        submit.disabled = false;
+        submit.innerHTML = 'Odoslať prihlášku <span aria-hidden="true">→</span>';
+      }
+    });
+  }
+</script>

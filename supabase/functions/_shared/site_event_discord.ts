@@ -9,9 +9,11 @@ type Notification = {
 type Registration = {
   event_id: string;
   name: string;
-  email: string;
-  phone: string;
-  wants_food: boolean;
+  email: string | null;
+  phone: string | null;
+  wants_food: boolean | null;
+  party_size: number | null;
+  contribution: string | null;
 };
 
 type SiteEvent = {
@@ -35,6 +37,48 @@ function discordPayload(
     timeZone: "Europe/Bratislava",
   }).format(new Date(event.starts_at));
 
+  const isFamily = registration.party_size !== null;
+  const registrationFields = isFamily
+    ? [
+      {
+        name: "Rodina",
+        value: cleanDiscordText(registration.name, "neuvedené", 120),
+        inline: true,
+      },
+      {
+        name: "Počet ľudí",
+        value: String(registration.party_size),
+        inline: true,
+      },
+      {
+        name: "Čo prinesiem",
+        value: cleanDiscordText(registration.contribution, "neuvedené", 500),
+        inline: false,
+      },
+    ]
+    : [
+      {
+        name: "Meno",
+        value: cleanDiscordText(registration.name, "neuvedené", 120),
+        inline: true,
+      },
+      {
+        name: "Telefón",
+        value: cleanDiscordText(registration.phone, "neuvedené", 32),
+        inline: true,
+      },
+      {
+        name: "Email",
+        value: cleanDiscordText(registration.email, "neuvedené", 254),
+        inline: false,
+      },
+      {
+        name: "Jedlo",
+        value: registration.wants_food ? "ÁNO" : "NIE",
+        inline: true,
+      },
+    ];
+
   return {
     username: "New Level registrácie",
     allowed_mentions: { parse: [] },
@@ -44,29 +88,10 @@ function discordPayload(
         cleanDiscordText(event.title, "Akcia", 150),
       color: 0x3ebbc0,
       fields: [
-        {
-          name: "Meno",
-          value: cleanDiscordText(registration.name, "neuvedené", 120),
-          inline: true,
-        },
-        {
-          name: "Telefón",
-          value: cleanDiscordText(registration.phone, "neuvedené", 32),
-          inline: true,
-        },
-        {
-          name: "Email",
-          value: cleanDiscordText(registration.email, "neuvedené", 254),
-          inline: false,
-        },
-        {
-          name: "Jedlo",
-          value: registration.wants_food ? "ÁNO" : "NIE",
-          inline: true,
-        },
+        ...registrationFields,
         { name: "Termín", value: startsAt, inline: true },
         {
-          name: "Aktuálne prihlásených",
+          name: isFamily ? "Prihlásených rodín" : "Aktuálne prihlásených",
           value: count === null ? "nedostupné" : String(count),
           inline: true,
         },
@@ -101,7 +126,7 @@ export async function dispatchSiteEventDiscordNotifications(
     try {
       const { data: registration, error: registrationError } = await admin
         .schema("invitation").from("site_event_registrations")
-        .select("event_id,name,email,phone,wants_food")
+        .select("event_id,name,email,phone,wants_food,party_size,contribution")
         .eq("id", notification.registration_id).single();
       if (registrationError || !registration) {
         throw new Error("registration_unavailable");

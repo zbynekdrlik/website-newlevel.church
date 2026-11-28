@@ -2,18 +2,7 @@
 import upcomingEvents from '../content/homepage/upcoming-events.json';
 import general from '../content/settings/general.json';
 
-const dateFormatter = new Intl.DateTimeFormat('sk-SK', {
-  timeZone: 'UTC',
-  weekday: 'long',
-  day: 'numeric',
-  month: 'long',
-  year: 'numeric',
-});
-
-function formatEventDate(value: string) {
-  const formatted = dateFormatter.format(new Date(value + 'T12:00:00Z'));
-  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
-}
+import { formatEventDate } from '../utils/site-events';
 ---
 
 <section class="editorial-section editorial-events" id="akcie" aria-labelledby="events-heading" data-upcoming-events>
@@ -29,15 +18,15 @@ function formatEventDate(value: string) {
     <div class="editorial-events__list" data-event-list>
       {upcomingEvents.events.map((event) => (
         <article class="editorial-event" data-event-date={event.date} data-event-time={event.time} data-registration-closes-at={event.registrationClosesAt}>
-          <a class="editorial-event__poster" href={event.image} target="_blank" rel="noopener noreferrer" aria-label={'Zobraziť plagát: ' + event.title}>
+          {event.image && <a class="editorial-event__poster" href={event.image} target="_blank" rel="noopener noreferrer" aria-label={'Zobraziť plagát: ' + event.title}>
             <img src={event.image} alt={event.imageAlt} width={event.imageWidth} height={event.imageHeight} loading="lazy" decoding="async" />
-          </a>
+          </a>}
           <div class="editorial-event__content">
             <time class="editorial-event__datetime" datetime={event.date + 'T' + event.time}>
               {formatEventDate(event.date)} <span aria-hidden="true">/</span> {event.time}
             </time>
             <h3 class="editorial-display editorial-event__title">{event.title}</h3>
-            <p class="editorial-event__tagline">{event.tagline}</p>
+            {event.tagline && <p class="editorial-event__tagline">{event.tagline}</p>}
             <p class="editorial-event__description">{event.description}</p>
             <p class="editorial-event__venue"><strong>{event.venue}</strong><br />{event.address}<br /><a href={event.url}>Mapa a kontakt ↗</a></p>
             <div class="editorial-event__actions">
@@ -56,6 +45,8 @@ function formatEventDate(value: string) {
 </section>
 
 <script>
+  import { onRegistrationDeadline } from '../utils/site-events';
+
   const eventsSection = document.querySelector<HTMLElement>('[data-upcoming-events]');
   const eventsList = eventsSection?.querySelector<HTMLElement>('[data-event-list]');
   const emptyState = eventsSection?.querySelector<HTMLElement>('[data-events-empty]');
@@ -94,12 +85,9 @@ function formatEventDate(value: string) {
   }
 
   updateUpcomingEvents();
-  const nextDeadline = Math.min(...Array.from(eventsList?.querySelectorAll<HTMLElement>('[data-registration-closes-at]') ?? [])
-    .map((event) => Date.parse(event.dataset.registrationClosesAt ?? ''))
-    .filter((value) => Number.isFinite(value) && value > Date.now()));
-  if (Number.isFinite(nextDeadline) && nextDeadline - Date.now() <= 2_147_483_647) {
-    window.setTimeout(updateUpcomingEvents, nextDeadline - Date.now());
-  }
+  eventsList?.querySelectorAll<HTMLElement>('[data-registration-closes-at]').forEach((event) => {
+    onRegistrationDeadline(event.dataset.registrationClosesAt, updateUpcomingEvents);
+  });
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) updateUpcomingEvents();
   });

@@ -1,0 +1,30 @@
+---
+import EventRegistrationPage from '../../../layouts/EventRegistrationPage.astro';
+import upcomingEvents from '../../../content/homepage/upcoming-events.json';
+
+const event = upcomingEvents.events.find((item) => item.slug === 'silvestrovsky-vecer-2026-12-31');
+if (!event) throw new Error('Silvestrovský večer is missing from upcoming-events.json');
+---
+
+<EventRegistrationPage
+  event={event}
+  title={event.title + ' | Prihláška'}
+  description="Prihláste svoju rodinu na Silvestrovský večer v New Level Church 31. decembra 2026 od 18:00."
+  formIntro="Uveďte, koľkí z vašej rodiny prídete."
+  successMessage="Vaša rodina je prihlásená. Tešíme sa na vás na Silvestra!"
+>
+  <h1 slot="title" class="event-page__title event-page__title--family">Silvestrovský večer <span>v New Level Church</span></h1>
+  <div class="event-page__field">
+    <label for="event-family">Rodina</label>
+    <input id="event-family" name="familyName" type="text" autocomplete="family-name" placeholder="Napr. Novákovci" minlength="2" maxlength="120" required />
+  </div>
+  <div class="event-page__field">
+    <label for="event-count">Počet ľudí</label>
+    <input id="event-count" name="partySize" type="number" min="1" max="2147483647" step="1" inputmode="numeric" required />
+  </div>
+  <div class="event-page__field">
+    <label for="event-contribution">Čo prinesiem <span>(nepovinné)</span></label>
+    <textarea id="event-contribution" name="contribution" rows="2" maxlength="500"></textarea>
+  </div>
+  <p class="event-page__privacy">Údaje z prihlášky dostanú organizátori večera cez Discord.</p>
+</EventRegistrationPage>
