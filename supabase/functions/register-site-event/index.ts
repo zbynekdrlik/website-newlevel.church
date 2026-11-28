@@ -3,6 +3,7 @@ import {
   createAdminClient,
   json,
   normalizeContact,
+  normalizeEmail,
   readJsonBody,
   readServiceKey,
   validateRequestBasics,
@@ -23,6 +24,9 @@ function registrationDetails(body: Record<string, unknown>, type: string) {
       return { error: "Invalid family name or party size" };
     }
 
+    const email = normalizeEmail(body.email);
+    if (!email.ok || !email.value) return { error: "Invalid email" };
+
     const contribution = body.contribution ?? "";
     if (
       typeof contribution !== "string" || contribution.trim().length > 500 ||
@@ -41,6 +45,7 @@ function registrationDetails(body: Record<string, unknown>, type: string) {
     return {
       fields: {
         name,
+        family_email: email.value,
         party_size: size,
         contribution: contribution.trim() || null,
         request_id: body.requestId,

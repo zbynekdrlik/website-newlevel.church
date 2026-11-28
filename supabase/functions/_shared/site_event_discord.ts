@@ -10,6 +10,7 @@ type Registration = {
   event_id: string;
   name: string;
   email: string | null;
+  family_email: string | null;
   phone: string | null;
   wants_food: boolean | null;
   party_size: number | null;
@@ -21,11 +22,13 @@ type SiteEvent = {
   starts_at: string;
 };
 
+type RegistrationTotals = { registrations: number; attendees: number };
+
 function discordPayload(
   registration: Registration,
   event: SiteEvent,
   generation: number,
-  count: number | null,
+  totals: RegistrationTotals,
 ) {
   const startsAt = new Intl.DateTimeFormat("sk-SK", {
     weekday: "long",
@@ -49,6 +52,11 @@ function discordPayload(
         name: "Počet ľudí",
         value: String(registration.party_size),
         inline: true,
+      },
+      {
+        name: "Kontaktný e-mail",
+        value: cleanDiscordText(registration.family_email, "neuvedené", 254),
+        inline: false,
       },
       {
         name: "Čo prinesiem",
@@ -90,9 +98,16 @@ function discordPayload(
       fields: [
         ...registrationFields,
         { name: "Termín", value: startsAt, inline: true },
+        ...(isFamily
+          ? [{
+            name: "Prihlásených rodín",
+            value: String(totals.registrations),
+            inline: true,
+          }]
+          : []),
         {
-          name: isFamily ? "Prihlásených rodín" : "Aktuálne prihlásených",
-          value: count === null ? "nedostupné" : String(count),
+          name: isFamily ? "Spolu prihlásených ľudí" : "Aktuálne prihlásených",
+          value: String(totals.attendees),
           inline: true,
         },
       ],
@@ -126,7 +141,9 @@ export async function dispatchSiteEventDiscordNotifications(
     try {
       const { data: registration, error: registrationError } = await admin
         .schema("invitation").from("site_event_registrations")
-        .select("event_id,name,email,phone,wants_food,party_size,contribution")
+        .select(
+          "event_id,name,email,family_email,phone,wants_food,party_size,contribution",
+        )
         .eq("id", notification.registration_id).single();
       if (registrationError || !registration) {
         throw new Error("registration_unavailable");
@@ -140,26 +157,27 @@ export async function dispatchSiteEventDiscordNotifications(
         throw new Error("event_unavailable");
       }
 
-      const count = await admin.schema("invitation")
-        .from("site_event_registrations")
-        .select("id", { count: "exact", head: true })
-        .eq("event_id", registration.event_id);
-      const registrationCount = count.error || count.count == null ||
-          !Number.isSafeInteger(Number(count.count))
-        ? null
-        : Number(count.count);
+      const { data: totals, error: totalsError } = await admin.schema(
+        "invitation",
+      )
+        .rpc("site_event_registration_totals", {
+          p_event_id: registration.event_id,
+        }).single();
+      if (totalsError || !totals) throw new Error("totals_unavailable");
 
       const webhookUrl = Deno.env.get("DISCORD_PARTY_WEBHOOK_URL")?.trim();
       if (!webhookUrl) throw new Error("webhook_not_configured");
-
-      const response = await fetch(webhookUrl, {
+      const target = new URL(webhookUrl);
+      const threadId = target.searchParams.get("thread_id");
+      target.searchParams.set("wait", "true");
+      const response = await fetch(target, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(discordPayload(
           registration as Registration,
           event as SiteEvent,
           notification.generation,
-          registrationCount,
+          totals,
         )),
         signal: AbortSignal.timeout(10000),
       });
@@ -167,12 +185,22 @@ export async function dispatchSiteEventDiscordNotifications(
         retryAfter = response.headers.get("Retry-After");
         throw new Error("discord_http_" + response.status);
       }
+      const receipt = await response.json();
+      if (
+        typeof receipt?.id !== "string" || !receipt.id ||
+        typeof receipt.channel_id !== "string" ||
+        (threadId && receipt.channel_id !== threadId)
+      ) {
+        throw new Error("discord_receipt_invalid");
+      }
 
       const { error: updateError } = await admin.schema("invitation")
         .from("site_event_discord_notifications")
         .update({
           status: "sent",
           sent_at: new Date().toISOString(),
+          discord_message_id: receipt.id,
+          discord_thread_id: threadId,
           claimed_at: null,
           last_error: null,
           updated_at: new Date().toISOString(),
@@ -185,7 +213,7 @@ export async function dispatchSiteEventDiscordNotifications(
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
       failure =
-        /^(registration_unavailable|event_unavailable|webhook_not_configured|discord_http_\d{3}|status_update_failed)$/
+        /^(registration_unavailable|event_unavailable|totals_unavailable|webhook_not_configured|discord_http_\d{3}|discord_receipt_invalid|status_update_failed)$/
             .test(message)
           ? message
           : "network_error";

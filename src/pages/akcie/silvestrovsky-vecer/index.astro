@@ -19,6 +19,10 @@ if (!event) throw new Error('Silvestrovský večer is missing from upcoming-even
     <input id="event-family" name="familyName" type="text" autocomplete="family-name" placeholder="Napr. Novákovci" minlength="2" maxlength="120" required />
   </div>
   <div class="event-page__field">
+    <label for="event-email">Kontaktný e-mail</label>
+    <input id="event-email" name="email" type="email" autocomplete="email" maxlength="254" required />
+  </div>
+  <div class="event-page__field">
     <label for="event-count">Počet ľudí</label>
     <input id="event-count" name="partySize" type="number" min="1" max="2147483647" step="1" inputmode="numeric" required />
   </div>

@@ -1,0 +1,36 @@
+-- Run with psql -X -v ON_ERROR_STOP=1 against a migrated local database.
+begin;
+set local role service_role;
+do $$
+declare
+  family_event uuid := gen_random_uuid();
+  other_event uuid := gen_random_uuid();
+  first_request uuid := gen_random_uuid();
+begin
+  insert into invitation.site_events (id, slug, title, starts_at, registration_closes_at, registration_type)
+  values (family_event, family_event::text, 'Family test', now(), now(), 'family'),
+         (other_event, other_event::text, 'Individual test', now(), now(), 'individual');
+
+  insert into invitation.site_event_registrations (event_id, request_id, name, family_email, party_size)
+  values (family_event, first_request, 'Rodina', 'family@example.test', 3),
+         (family_event, gen_random_uuid(), 'Rodina', 'family@example.test', 4);
+  insert into invitation.site_event_registrations (event_id, name, email, phone, wants_food)
+  values (other_event, 'Hosť', 'guest@example.test', '0900123456', false);
+
+  if not exists (select 1 from invitation.site_event_registration_totals(family_event)
+                 where registrations = 2 and attendees = 7)
+     or not exists (select 1 from invitation.site_event_registration_totals(other_event)
+                    where registrations = 1 and attendees = 1) then
+    raise exception 'Totals must count all people at the selected event only';
+  end if;
+
+  update invitation.site_event_registrations set family_email = 'updated@example.test'
+    where event_id = family_event and request_id = first_request;
+  if not exists (
+    select 1 from invitation.site_event_registrations r
+    join invitation.site_event_discord_notifications n on n.registration_id = r.id
+    where r.event_id = family_event and r.request_id = first_request and n.generation = 2
+  ) then raise exception 'Changing only the contact email must requeue the notification'; end if;
+end;
+$$;
+rollback;

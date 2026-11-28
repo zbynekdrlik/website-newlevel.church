@@ -172,7 +172,7 @@ function optionalText(value: unknown, maxLength: number) {
   return { ok: true as const, value: trimmed };
 }
 
-function normalizeEmail(value: unknown) {
+export function normalizeEmail(value: unknown) {
   const text = optionalText(value, 254);
   if (!text.ok) return { ok: false as const, error: "Invalid email" };
   if (!text.value) return { ok: true as const, value: null };

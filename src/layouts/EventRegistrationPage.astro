@@ -95,6 +95,7 @@ const { event, title, description, formIntro, successMessage } = Astro.props;
           familyRequestId ??= crypto.randomUUID();
           details = {
             familyName: fields.get('familyName'),
+            email: fields.get('email'),
             partySize: Number(fields.get('partySize')),
             contribution: fields.get('contribution'),
             requestId: familyRequestId,

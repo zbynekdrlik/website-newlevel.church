@@ -91,10 +91,15 @@
   homepage event data for the form's closed state.
 - Family event forms share `src/layouts/EventRegistrationPage.astro` and
   `register-site-event`. The server selects the form type from the event row.
-  One family submission stores its name, headcount and optional contribution.
+  A family submission stores its name, required contact email, headcount and
+  optional contribution. The email can be shared by multiple families.
   Retries use the same request UUID; families with the same surname stay
   separate. Poster fields are optional on both the homepage and detail page.
-  Apply `20261128120000_site_event_family_registration.sql` before deploying
+  Discord shows the number of family registrations and the sum of their
+  headcounts for that event. The dispatcher uses the Youth webhook with
+  `wait=true` and records Discord's message ID and verified target thread in the
+  private outbox. Apply `20261128120000_site_event_family_registration.sql` and
+  `20261128200000_site_event_family_email_and_totals.sql` before deploying
   `register-site-event`, `dispatch-message-cron` and the website.
 
 ## Messaging architecture
