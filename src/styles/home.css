@@ -493,8 +493,9 @@
   text-align: right;
 }
 
-.editorial-events {
+.editorial-section.editorial-events {
   --event-accent: #056ca8;
+  padding-block: clamp(3rem, 6vw, 5rem);
   background: #f2eee3;
   color: #050505;
   scroll-margin-top: 5rem;
@@ -506,10 +507,20 @@
 }
 
 .editorial-events__heading {
-  display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(17rem, 0.6fr);
-  align-items: end;
-  gap: 3rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem 2rem;
+}
+
+.editorial-events__heading .editorial-kicker {
+  margin-bottom: 0.75rem;
+}
+
+.editorial-events__heading .editorial-section__title {
+  max-width: none;
+  font-size: clamp(2.75rem, 5vw, 4.5rem);
 }
 
 .editorial-events__heading .editorial-copy {
@@ -517,17 +528,31 @@
 }
 
 .editorial-events__list {
-  margin-top: clamp(3rem, 6vw, 5rem);
-  border-top: 2px solid #050505;
+  display: grid;
+  gap: 2rem clamp(1.25rem, 2.5vw, 2rem);
+  margin-top: clamp(1.5rem, 3vw, 2.5rem);
 }
 
 .editorial-event {
-  display: grid;
-  grid-template-columns: minmax(0, 27rem) minmax(0, 1fr);
-  align-items: center;
-  gap: clamp(2rem, 6vw, 6rem);
-  padding-block: clamp(2rem, 4vw, 4rem);
-  border-bottom: 1px solid rgba(5, 5, 5, 0.22);
+  min-width: 0;
+  padding-top: 0.875rem;
+  border-top: 1px solid rgba(5, 5, 5, 0.3);
+}
+
+@media (min-width: 40rem) {
+  .editorial-events__list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 64rem) {
+  .editorial-events .editorial-shell {
+    width: min(100% - 8rem, 80rem);
+  }
+
+  .editorial-events__list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .editorial-event[hidden],
@@ -537,17 +562,11 @@
 
 .editorial-event__poster {
   display: block;
-  width: 100%;
-  box-shadow: 0.65rem 0.65rem 0 rgba(5, 5, 5, 0.12);
-  transform: rotate(-1deg);
-  transition: transform 180ms ease;
+  margin-bottom: 1rem;
+  background: rgba(5, 5, 5, 0.04);
 }
 
 a.editorial-event__poster:hover,
-.editorial-event__poster:focus-visible {
-  transform: rotate(0);
-}
-
 .editorial-event__poster:focus-visible {
   outline: 3px solid var(--event-accent);
   outline-offset: 4px;
@@ -556,7 +575,9 @@ a.editorial-event__poster:hover,
 .editorial-event__poster img {
   display: block;
   width: 100%;
+  aspect-ratio: 16 / 9;
   height: auto;
+  object-fit: contain;
 }
 
 .editorial-event__datetime {
@@ -572,42 +593,29 @@ a.editorial-event__poster:hover,
 }
 
 .editorial-event__title {
-  max-width: 10ch;
-  margin: 1.3rem 0;
-  font-size: clamp(3.2rem, 6vw, 6rem);
-  letter-spacing: 0;
-  line-height: 1.06;
+  margin: 0.45rem 0 0.65rem;
+  font-size: clamp(1.875rem, 2.65vw, 2.5rem);
+  letter-spacing: -0.015em;
+  line-height: 1.04;
+  text-wrap: balance;
 }
 
 .editorial-event__tagline {
   margin: 0 0 0.45rem;
-  font-size: clamp(1.15rem, 1.8vw, 1.5rem);
+  font-size: 1.125rem;
   font-weight: 700;
   line-height: 1.35;
 }
 
-.editorial-event__content:only-child {
-  grid-column: 1 / -1;
-}
-
-.editorial-event__content:only-child .editorial-event__title {
-  max-width: 23ch;
-  font-size: clamp(2.5rem, 8vw, 5.5rem);
-  text-wrap: balance;
-}
-
 .editorial-event__description {
-  max-width: 32rem;
   margin: 0;
   color: #343434;
-  font-size: clamp(1.05rem, 1.6vw, 1.3rem);
-  line-height: 1.6;
+  font-size: 1rem;
+  line-height: 1.5;
 }
 
 .editorial-event__venue {
-  margin: 2rem 0 0;
-  padding-top: 1.5rem;
-  border-top: 1px solid rgba(5, 5, 5, 0.22);
+  margin: 1rem 0 0;
   color: #343434;
   font-family: 'Space Mono', monospace;
   font-size: 0.8rem;
@@ -629,7 +637,7 @@ a.editorial-event__poster:hover,
   flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem 1.5rem;
-  margin-top: 1.75rem;
+  margin-top: 1rem;
 }
 
 .editorial-event__actions [hidden] {
@@ -822,26 +830,12 @@ a.editorial-event__poster:hover,
   .editorial-about__grid,
   .editorial-watch__grid,
   .editorial-heading-row,
-  .editorial-events__heading,
   .editorial-visit__footer {
     grid-template-columns: 1fr;
   }
 
   .editorial-heading-row {
     align-items: start;
-  }
-
-  .editorial-event {
-    grid-template-columns: 1fr;
-    gap: 2.5rem;
-  }
-
-  .editorial-event__poster {
-    max-width: 26rem;
-  }
-
-  .editorial-event__title {
-    font-size: clamp(2.5rem, 13vw, 5rem);
   }
 
   .editorial-values__grid,
@@ -960,7 +954,6 @@ a.editorial-event__poster:hover,
   .hero-background,
   .editorial-button,
   .editorial-polaroid,
-  .editorial-event__poster,
   .editorial-video {
     transition: none;
   }
