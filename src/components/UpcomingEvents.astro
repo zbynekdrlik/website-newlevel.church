@@ -12,15 +12,19 @@ import { formatEventDate } from '../utils/site-events';
         <p class="editorial-kicker">// STRETNIME SA</p>
         <h2 class="editorial-display editorial-section__title" id="events-heading">NAJBLIŽŠIE <span>AKCIE.</span></h2>
       </div>
-      <p class="editorial-copy">Pozrite sa, čo sa u nás chystá. Radi vás privítame v Spišskej Novej Vsi.</p>
+      <p class="editorial-copy">Pozrite sa, čo sa chystá v našom zbore a okolí.</p>
     </div>
 
     <div class="editorial-events__list" data-event-list>
-      {upcomingEvents.events.map((event) => (
-        <article class="editorial-event" data-event-date={event.date} data-event-time={event.time} data-registration-closes-at={event.registrationClosesAt}>
-          {event.image && <a class="editorial-event__poster" href={event.image} target="_blank" rel="noopener noreferrer" aria-label={'Zobraziť plagát: ' + event.title}>
+      {upcomingEvents.events.map((event) => {
+        const posterLink = event.registrationUrl
+          ? { href: event.image, target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Zobraziť plagát: ' + event.title }
+          : undefined;
+        const Poster = posterLink ? 'a' : 'div';
+        return <article class="editorial-event" data-event-date={event.date} data-event-time={event.time} data-registration-closes-at={event.registrationClosesAt}>
+          {event.image && <Poster class="editorial-event__poster" {...posterLink}>
             <img src={event.image} alt={event.imageAlt} width={event.imageWidth} height={event.imageHeight} loading="lazy" decoding="async" />
-          </a>}
+          </Poster>}
           <div class="editorial-event__content">
             <time class="editorial-event__datetime" datetime={event.date + 'T' + event.time}>
               {formatEventDate(event.date)} <span aria-hidden="true">/</span> {event.time}
@@ -28,14 +32,17 @@ import { formatEventDate } from '../utils/site-events';
             <h3 class="editorial-display editorial-event__title">{event.title}</h3>
             {event.tagline && <p class="editorial-event__tagline">{event.tagline}</p>}
             <p class="editorial-event__description">{event.description}</p>
-            <p class="editorial-event__venue"><strong>{event.venue}</strong><br />{event.address}<br /><a href={event.url}>Mapa a kontakt ↗</a></p>
-            <div class="editorial-event__actions">
+            <p class="editorial-event__venue">
+              <strong>{event.venue}</strong><br />{event.address}
+              {event.url && <><br /><a href={event.url}>Mapa a kontakt ↗</a></>}
+            </p>
+            {event.registrationUrl && <div class="editorial-event__actions">
               <a class="editorial-button editorial-button--dark" href={event.registrationUrl} data-event-registration>Registrovať sa <span aria-hidden="true">↗</span></a>
               <span class="editorial-event__closed" data-event-registration-closed hidden>Prihlasovanie ukončené</span>
-            </div>
+            </div>}
           </div>
-        </article>
-      ))}
+        </article>;
+      })}
     </div>
 
     <p class="editorial-events__empty" data-events-empty hidden>

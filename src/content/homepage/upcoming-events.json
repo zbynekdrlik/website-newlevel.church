@@ -18,18 +18,44 @@
       "url": "/contact"
     },
     {
+      "title": "Ben Kroeske a krsty",
+      "slug": "ben-kroeske-2026-12-02",
+      "date": "2026-12-02",
+      "time": "18:00",
+      "description": "Hosťom Kresťanského spoločenstva v Poprade bude Ben Kroeske. Súčasťou večera budú aj krsty.",
+      "venue": "Kresťanské spoločenstvo Poprad",
+      "address": "Moyzesova 27, Poprad",
+      "image": "/images/events/ben-kroeske-2026-12-02.jpg",
+      "imageWidth": 1672,
+      "imageHeight": 941,
+      "imageAlt": "Ben Kroeske s mikrofónom na plagáte večera s krstami."
+    },
+    {
+      "title": "Vianočný benefičný koncert",
+      "slug": "vianocny-beneficny-koncert-2026-12-12",
+      "date": "2026-12-12",
+      "time": "17:00",
+      "description": "Oksana Kozun Turcer a kapela TYMY vystúpia na podporu sirotinca v Ugande. Vstupné je dobrovoľné.",
+      "venue": "Dom kultúry",
+      "address": "Poprad",
+      "image": "/images/events/vianocny-beneficny-koncert-2026-12-12.jpg",
+      "imageWidth": 1672,
+      "imageHeight": 941,
+      "imageAlt": "Oksana Kozun Turcer na plagáte vianočného benefičného koncertu."
+    },
+    {
       "title": "Silvestrovský večer v New Level Church",
       "slug": "silvestrovsky-vecer-2026-12-31",
       "date": "2026-12-31",
       "time": "18:00",
       "registrationClosesAt": "2026-12-31T18:00:00+01:00",
-      "description": "Príďte s nami privítať nový rok. Stačí jedna prihláška za celú rodinu.",
+      "description": "Začnime nový rok spolu! Na Silvestra sa stretneme v New Level Church na Letnej 26. Stačí jedna prihláška za celú rodinu.",
       "venue": "New Level Church",
       "address": "Letná 26, 3. poschodie, Spišská Nová Ves",
       "image": "/images/events/silvestrovsky-vecer-2026-12-31.jpg",
       "imageWidth": 1672,
       "imageHeight": 941,
-      "imageAlt": "Plagát s prskavkou na Silvestrovský večer v New Level Church, 31. decembra 2026 o 18:00.",
+      "imageAlt": "Ohňostroj a nápis „Nový rok s New Level Church“ na silvestrovskom plagáte.",
       "registrationUrl": "/akcie/silvestrovsky-vecer/#prihlaska",
       "url": "/contact"
     }

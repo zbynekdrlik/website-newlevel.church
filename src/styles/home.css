@@ -543,7 +543,7 @@
   transition: transform 180ms ease;
 }
 
-.editorial-event__poster:hover,
+a.editorial-event__poster:hover,
 .editorial-event__poster:focus-visible {
   transform: rotate(0);
 }

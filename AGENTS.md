@@ -74,7 +74,9 @@
   use large originals, not the 600×400 gallery thumbnails in `public/images/uploads/`.
 - The homepage upcoming-events section reads dated events from
   `src/content/homepage/upcoming-events.json`. Poster images live under
-  `public/images/events/`. The browser hides past events using the
+  `public/images/events/`. Omit `registrationUrl` for announcements shown
+  directly in the list without a form or poster link. The optional `url`
+  points to the venue's map/contact page. The browser hides past events using the
   `Europe/Bratislava` calendar date so a static deployment does not go stale.
 - The Chlapský večer share link is `/akcie/chlapsky-vecer/#prihlaska`.
   Its form calls Cloudflare `functions/api/register-event.js`, which forwards
