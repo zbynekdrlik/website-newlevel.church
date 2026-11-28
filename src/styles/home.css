@@ -841,7 +841,7 @@
   }
 
   .editorial-event__title {
-    font-size: clamp(3.3rem, 16vw, 5rem);
+    font-size: clamp(2.5rem, 13vw, 5rem);
   }
 
   .editorial-values__grid,
