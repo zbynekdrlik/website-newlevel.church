@@ -103,6 +103,12 @@
   private outbox. Apply `20261128120000_site_event_family_registration.sql` and
   `20261128200000_site_event_family_email_and_totals.sql` before deploying
   `register-site-event`, `dispatch-message-cron` and the website.
+- Baptism signups use the same event form and Discord outbox. They require a
+  name and phone and store the optional email in `attendee_email`; a request
+  UUID makes retries safe and lets attendees share contact details. Leave
+  `wants_food` null for baptisms. Apply
+  `20261203120000_site_event_baptism_registration.sql` before deploying
+  `register-site-event`, `dispatch-message-cron` and the website.
 
 ## Messaging architecture
 

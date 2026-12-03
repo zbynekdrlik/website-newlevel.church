@@ -10,9 +10,10 @@ interface Props {
   description: string;
   formIntro: string;
   successMessage: string;
+  submitLabel?: string;
 }
 
-const { event, title, description, formIntro, successMessage } = Astro.props;
+const { event, title, description, formIntro, successMessage, submitLabel = 'Odoslať prihlášku' } = Astro.props;
 ---
 
 <BaseLayout title={title} description={description} currentPage="akcie">
@@ -36,7 +37,7 @@ const { event, title, description, formIntro, successMessage } = Astro.props;
           <form id="event-registration-form" method="post" action="/api/register-event" data-event-slug={event.slug} data-registration-closes-at={event.registrationClosesAt} data-success-message={successMessage}>
             <p class="event-page__form-intro">{formIntro}</p>
             <slot />
-            <button class="event-page__submit" type="submit">Odoslať prihlášku <span aria-hidden="true">→</span></button>
+            <button class="event-page__submit" type="submit"><span data-submit-label>{submitLabel}</span> <span aria-hidden="true">→</span></button>
           </form>
         </section>
 
@@ -65,14 +66,14 @@ const { event, title, description, formIntro, successMessage } = Astro.props;
   }
 
   if (form && closed && submit) {
-    let familyRequestId: string | undefined;
+    let requestId: string | undefined;
     let serverClosed = false;
-    let familyRegistered = false;
+    let registered = false;
     const closesAt = Date.parse(form.dataset.registrationClosesAt ?? '');
     const updateRegistrationAvailability = () => {
       const isClosed = serverClosed || Date.now() >= closesAt;
-      form.hidden = isClosed || familyRegistered;
-      closed.hidden = !isClosed || familyRegistered;
+      form.hidden = isClosed || registered;
+      closed.hidden = !isClosed || registered;
     };
     updateRegistrationAvailability();
     onRegistrationDeadline(form.dataset.registrationClosesAt, updateRegistrationAvailability);
@@ -86,27 +87,21 @@ const { event, title, description, formIntro, successMessage } = Astro.props;
       if (form.hidden || submit.disabled || !form.reportValidity()) return;
       feedback?.setAttribute('hidden', '');
       submit.disabled = true;
-      submit.innerHTML = 'Odosielam…';
+      const label = submit.querySelector<HTMLElement>('[data-submit-label]')!;
+      const originalLabel = label.textContent;
+      label.textContent = 'Odosielam…';
       const fields = new FormData(form);
 
       try {
-        let details;
+        const details: Record<string, unknown> = Object.fromEntries(fields);
         if (fields.has('familyName')) {
-          familyRequestId ??= crypto.randomUUID();
-          details = {
-            familyName: fields.get('familyName'),
-            email: fields.get('email'),
-            partySize: Number(fields.get('partySize')),
-            contribution: fields.get('contribution'),
-            requestId: familyRequestId,
-          };
+          details.partySize = Number(fields.get('partySize'));
+        }
+        if (fields.has('wantsFood')) {
+          details.wantsFood = fields.get('wantsFood') === 'true';
         } else {
-          details = {
-            name: fields.get('name'),
-            phone: fields.get('phone'),
-            email: fields.get('email'),
-            wantsFood: fields.get('wantsFood') === 'true',
-          };
+          requestId ??= crypto.randomUUID();
+          details.requestId = requestId;
         }
         const response = await fetch(form.action, {
           method: 'POST',
@@ -118,7 +113,7 @@ const { event, title, description, formIntro, successMessage } = Astro.props;
         });
         const result = await response.json();
         if (response.ok && result.success) {
-          familyRegistered = fields.has('familyName');
+          registered = Boolean(requestId);
           updateRegistrationAvailability();
           showFeedback(form.dataset.successMessage!, 'success');
           form.reset();
@@ -132,7 +127,7 @@ const { event, title, description, formIntro, successMessage } = Astro.props;
         showFeedback('Spojenie sa nepodarilo. Skús odoslať prihlášku znova.', 'error');
       } finally {
         submit.disabled = false;
-        submit.innerHTML = 'Odoslať prihlášku <span aria-hidden="true">→</span>';
+        label.textContent = originalLabel;
       }
     });
   }

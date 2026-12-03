@@ -31,6 +31,22 @@
       "imageAlt": "Ben Kroeske s mikrofónom na plagáte večera s krstami."
     },
     {
+      "title": "Krsty na Youth",
+      "slug": "krsty-na-youth",
+      "date": "2026-12-04",
+      "time": "18:30",
+      "registrationClosesAt": "2026-12-04T18:30:00+01:00",
+      "description": "Chceš sa dať pokrstiť na Youth? Vyplň záväznú prihlášku a na krst si prines plavky.",
+      "venue": "New Level Church",
+      "address": "Letná 26, 3. poschodie, Spišská Nová Ves",
+      "image": "/images/events/krsty-na-youth.jpg",
+      "imageWidth": 1672,
+      "imageHeight": 941,
+      "imageAlt": "Kríž pri vode a holubica. „Kto uverí a dá sa pokrstiť, bude spasený.“ Marek 16,16.",
+      "registrationUrl": "/akcie/krsty-na-youth/#prihlaska",
+      "url": "/contact"
+    },
+    {
       "title": "Vianočný benefičný koncert",
       "slug": "vianocny-beneficny-koncert-2026-12-12",
       "date": "2026-12-12",

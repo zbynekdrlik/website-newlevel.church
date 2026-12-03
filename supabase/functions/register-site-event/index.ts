@@ -11,6 +11,14 @@ import {
 import { dispatchSiteEventDiscordNotifications } from "../_shared/site_event_discord.ts";
 
 function registrationDetails(body: Record<string, unknown>, type: string) {
+  if (
+    (type === "family" || type === "baptism") &&
+    (typeof body.requestId !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+        .test(body.requestId))
+  ) {
+    return { error: "Invalid registration request ID" };
+  }
   if (type === "family") {
     const name = typeof body.familyName === "string"
       ? body.familyName.trim()
@@ -34,14 +42,6 @@ function registrationDetails(body: Record<string, unknown>, type: string) {
     ) {
       return { error: "Invalid contribution" };
     }
-    if (
-      typeof body.requestId !== "string" ||
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
-        .test(body.requestId)
-    ) {
-      return { error: "Invalid registration request ID" };
-    }
-
     return {
       fields: {
         name,
@@ -54,15 +54,29 @@ function registrationDetails(body: Record<string, unknown>, type: string) {
     };
   }
 
-  if (typeof body.wantsFood !== "boolean") {
-    return { error: "Choose whether you want food" };
-  }
   const contact = normalizeContact(body, "site-event-registration");
   if (
     !contact.ok || !contact.data.name || contact.data.name.length < 2 ||
-    !contact.data.email || !contact.data.phone
+    !contact.data.phone
   ) {
     return { error: "Invalid contact details" };
+  }
+  if (type === "baptism") {
+    return {
+      fields: {
+        name: contact.data.name,
+        phone: contact.data.phone,
+        attendee_email: contact.data.email,
+        request_id: body.requestId,
+      },
+      onConflict: "event_id,request_id",
+    };
+  }
+  if (type !== "individual" || !contact.data.email) {
+    return { error: "Invalid registration details" };
+  }
+  if (typeof body.wantsFood !== "boolean") {
+    return { error: "Choose whether you want food" };
   }
   return {
     fields: {

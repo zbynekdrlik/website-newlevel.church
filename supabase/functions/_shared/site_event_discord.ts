@@ -10,6 +10,7 @@ type Registration = {
   event_id: string;
   name: string;
   email: string | null;
+  attendee_email: string | null;
   family_email: string | null;
   phone: string | null;
   wants_food: boolean | null;
@@ -77,15 +78,21 @@ function discordPayload(
       },
       {
         name: "Email",
-        value: cleanDiscordText(registration.email, "neuvedené", 254),
+        value: cleanDiscordText(
+          registration.email ?? registration.attendee_email,
+          "neuvedené",
+          254,
+        ),
         inline: false,
       },
-      {
-        name: "Jedlo",
-        value: registration.wants_food ? "ÁNO" : "NIE",
-        inline: true,
-      },
     ];
+  if (registration.wants_food !== null) {
+    registrationFields.push({
+      name: "Jedlo",
+      value: registration.wants_food ? "ÁNO" : "NIE",
+      inline: true,
+    });
+  }
 
   return {
     username: "New Level registrácie",
@@ -142,7 +149,7 @@ export async function dispatchSiteEventDiscordNotifications(
       const { data: registration, error: registrationError } = await admin
         .schema("invitation").from("site_event_registrations")
         .select(
-          "event_id,name,email,family_email,phone,wants_food,party_size,contribution",
+          "event_id,name,email,family_email,attendee_email,phone,wants_food,party_size,contribution",
         )
         .eq("id", notification.registration_id).single();
       if (registrationError || !registration) {

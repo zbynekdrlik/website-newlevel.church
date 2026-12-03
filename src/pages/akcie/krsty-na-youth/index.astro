@@ -1,0 +1,31 @@
+---
+import EventRegistrationPage from '../../../layouts/EventRegistrationPage.astro';
+import upcomingEvents from '../../../content/homepage/upcoming-events.json';
+
+const event = upcomingEvents.events.find((item) => item.slug === 'krsty-na-youth');
+if (!event) throw new Error('Krsty na Youth are missing from upcoming-events.json');
+---
+
+<EventRegistrationPage
+  event={event}
+  title="Krsty na Youth | Záväzná prihláška"
+  description={event.description}
+  formIntro="Odoslaním prihlášky záväzne potvrdzuješ, že sa chceš dať pokrstiť. Na krst si prines plavky."
+  submitLabel="Záväzne sa prihlásiť na krst"
+  successMessage="Tvoju záväznú prihlášku sme prijali. Na krst si nezabudni priniesť plavky."
+>
+  <h1 slot="title" class="event-page__title">KRSTY <span>NA YOUTH</span></h1>
+  <div class="event-page__field">
+    <label for="event-name">Meno</label>
+    <input id="event-name" name="name" type="text" autocomplete="name" minlength="2" maxlength="120" required />
+  </div>
+  <div class="event-page__field">
+    <label for="event-email">E-mail <span>(nepovinné)</span></label>
+    <input id="event-email" name="email" type="email" autocomplete="email" maxlength="254" />
+  </div>
+  <div class="event-page__field">
+    <label for="event-phone">Telefónne číslo <span>(povinné)</span></label>
+    <input id="event-phone" name="phone" type="tel" autocomplete="tel" maxlength="32" pattern={String.raw`(?:\+|00)?(?:[\s\(\).\-]*[0-9]){8,15}[\s\(\).\-]*`} title="Zadaj telefónne číslo s 8 až 15 číslicami." required />
+  </div>
+  <p class="event-page__privacy">Údaje z prihlášky dostanú organizátori krstov cez Discord.</p>
+</EventRegistrationPage>
