@@ -1,0 +1,60 @@
+---
+import upcomingEvents from '../content/homepage/upcoming-events.json';
+
+const event = upcomingEvents.events.find((item) => item.slug === 'krsty-na-youth');
+---
+
+{event?.registrationUrl && (
+  <a class="baptism-banner" href={event.registrationUrl} data-baptism-signup data-closes-at={event.registrationClosesAt}>
+    <strong>Ideš sa krstiť?</strong>
+    <span>Prihlás sa aj na krst <span aria-hidden="true">→</span></span>
+  </a>
+)}
+
+<style>
+  .baptism-banner:not([hidden]) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0.3rem 1.5rem;
+    padding: 0.85rem 1rem;
+    border-block: 2px solid var(--party-ink);
+    background: var(--party-lime);
+    color: var(--party-ink);
+    text-align: center;
+  }
+
+  .baptism-banner strong {
+    font: 900 clamp(1.7rem, 3vw, 2.5rem)/1.1 var(--poster-display);
+  }
+
+  .baptism-banner > span {
+    padding: 0.4rem 0.8rem;
+    background: var(--party-ink);
+    color: var(--party-paper);
+    font: 800 1rem/1.3 var(--poster-sans);
+  }
+
+  .baptism-banner:hover > span,
+  .baptism-banner:focus-visible > span {
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+  }
+
+  .baptism-banner:focus-visible {
+    outline: 3px solid var(--party-ink);
+    outline-offset: -6px;
+  }
+</style>
+
+<script>
+  import { onRegistrationDeadline } from '../utils/site-events';
+
+  document.querySelectorAll<HTMLElement>('[data-baptism-signup]').forEach((banner) => {
+    const closesAt = banner.dataset.closesAt;
+    if (!closesAt) return;
+    banner.hidden = Date.now() >= Date.parse(closesAt);
+    onRegistrationDeadline(closesAt, () => { banner.hidden = true; });
+  });
+</script>

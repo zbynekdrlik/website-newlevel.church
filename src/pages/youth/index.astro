@@ -1,12 +1,11 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import upcomingEvents from '../../content/homepage/upcoming-events.json';
+import YouthBaptismBanner from '../../components/YouthBaptismBanner.astro';
 import page from '../../content/party/page.json';
 import contactInfo from '../../content/settings/contact.json';
 import general from '../../content/settings/general.json';
 import { getPartyPhotos } from '../../utils/gallery';
 
-const baptismEvent = upcomingEvents.events.find((event) => event.slug === 'krsty-na-youth');
 const partyPhotos = getPartyPhotos();
 const excludedHeroBackgroundImages = new Set([
   '/images/uploads/party-image00003.jpg',
@@ -79,6 +78,7 @@ const instagramIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 
         <feDisplacementMap in="SourceGraphic" in2="noise" scale="1.4" xChannelSelector="R" yChannelSelector="G"></feDisplacementMap>
       </filter>
     </svg>
+    <YouthBaptismBanner />
     <!-- Hero Poster -->
     <section
       class="poster-section hero-poster"
@@ -521,6 +521,7 @@ const instagramIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 
         <h2>{page.registration.formTitle}</h2>
         <p>Prihlasuješ aj niekoho ďalšieho? Vyplň formulár pre každého zvlášť. E-mail aj telefón môžete použiť rovnaký.</p>
       </div>
+      <YouthBaptismBanner />
       <div class="registration-poster-layout">
         <!-- Info Panel -->
         <div class="registration-info-poster">
@@ -598,11 +599,6 @@ const instagramIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 
                 Odoslať registráciu
               </button>
             </form>
-            {baptismEvent?.registrationUrl && (
-              <p id="baptism-signup" class="mt-5 text-center" data-closes-at={baptismEvent.registrationClosesAt}>
-                Ideš sa krstiť? <a class="registration-text-button" href={baptismEvent.registrationUrl}>Prihlás sa aj na krst.</a>
-              </p>
-            )}
             <div class="registration-cancellation">
               <button type="button" id="cancel-open" class="registration-text-button" aria-expanded="false" aria-controls="cancel-request-form">Už si prihlásený? Odhlás sa</button>
               <form id="cancel-request-form" class="cancellation-form" hidden>
@@ -637,17 +633,6 @@ const instagramIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 
     </section>
   </div>
 </BaseLayout>
-
-<script>
-  import { onRegistrationDeadline } from '../../utils/site-events';
-
-  const baptismSignup = document.querySelector<HTMLElement>('#baptism-signup');
-  if (baptismSignup?.dataset.closesAt) {
-    const closesAt = baptismSignup.dataset.closesAt;
-    baptismSignup.hidden = Date.now() >= Date.parse(closesAt);
-    onRegistrationDeadline(closesAt, () => { baptismSignup.hidden = true; });
-  }
-</script>
 
 <style is:global>
   .registration-poster-section {
@@ -731,6 +716,12 @@ const instagramIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 
     grid-template-columns: minmax(15rem, 0.44fr) minmax(320px, 1fr);
     gap: 0;
     align-items: stretch;
+  }
+
+  .registration-poster-wrap > .baptism-banner:not([hidden]) {
+    margin-bottom: 1.25rem;
+    border: 2px solid var(--party-ink);
+    box-shadow: 5px 5px 0 var(--party-ink);
   }
 
   .registration-info-poster,
