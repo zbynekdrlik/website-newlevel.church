@@ -32,6 +32,7 @@ import {
   sendEmail,
 } from "../_shared/email.ts";
 import {
+  type AddressForm,
   formatEventDate,
   renderContactTemplate,
   whatsappTemplateHasFixedTime,
@@ -48,6 +49,8 @@ type AdminSmsBody = {
   eventDate?: string;
   audienceType?: AudienceType;
   selectedContactIds?: string[];
+  contactId?: string;
+  addressForm?: AddressForm;
   channels?: MessageChannel[];
   campaignId?: string;
   name?: string;
@@ -75,6 +78,7 @@ const MAX_EMAIL_IMAGE_REQUEST_BYTES = 1_500_000;
 
 type ContactRow = {
   id: string;
+  address_form: AddressForm;
   name: string | null;
   email: string | null;
   phone: string | null;
@@ -143,7 +147,10 @@ function cleanUuidList(value: unknown) {
 }
 
 function cleanUuid(value: unknown) {
-  return typeof value === "string" && /^[0-9a-f-]{36}$/i.test(value)
+  return typeof value === "string" &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        value,
+      )
     ? value
     : null;
 }
@@ -385,7 +392,9 @@ async function loadAudience(
   const { data: contacts, error: contactsError } = await admin
     .schema("invitation")
     .from("contacts")
-    .select("id,name,email,phone,active,sms_enabled,email_enabled,created_at")
+    .select(
+      "id,name,email,phone,address_form,active,sms_enabled,email_enabled,created_at",
+    )
     .order("created_at", { ascending: true })
     .limit(10000);
 
@@ -577,6 +586,36 @@ Deno.serve(async (req) => {
         .limit(100);
       if (error) throw new Error("Events load failed");
       return json(req, { success: true, events: data ?? [] });
+    }
+
+    if (action === "set_address_form") {
+      const contactId = cleanUuid(body.contactId);
+      const form = body.addressForm;
+      if (
+        !contactId ||
+        (form !== null && form !== "masculine" && form !== "feminine")
+      ) {
+        return json(req, {
+          success: false,
+          error: "Neplatný kontakt alebo rod oslovenia.",
+        }, 400);
+      }
+      const { data, error } = await admin
+        .schema("invitation")
+        .from("contacts")
+        .update({ address_form: form })
+        .eq("id", contactId)
+        .select("id,address_form")
+        .maybeSingle();
+      if (error) throw new Error("Rod oslovenia sa nepodarilo uložiť.");
+      if (!data) {
+        return json(
+          req,
+          { success: false, error: "Kontakt sa nenašiel." },
+          404,
+        );
+      }
+      return json(req, { success: true, contact: data });
     }
 
     if (action === "list_audience") {

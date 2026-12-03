@@ -3,7 +3,7 @@ import {
   normalizeSmsSender,
   smsRecipientEligibility,
 } from "./infobip.ts";
-import { renderContactTemplate } from "./message_template.ts";
+import { type AddressForm, renderContactTemplate } from "./message_template.ts";
 import { partyEventLocalTimestamp } from "./party_event_time.ts";
 import { audienceMatches, type AudienceType } from "./audience.ts";
 
@@ -11,6 +11,7 @@ export type SmsAudienceType = Exclude<AudienceType, "custom_selection">;
 
 type ContactRow = {
   id: string;
+  address_form: AddressForm;
   name: string | null;
   email: string | null;
   phone: string | null;
@@ -105,7 +106,9 @@ export async function loadSmsAudience(
   const { data: contacts, error: contactsError } = await admin
     .schema("invitation")
     .from("contacts")
-    .select("id,name,email,phone,active,sms_enabled,email_enabled,created_at")
+    .select(
+      "id,name,email,phone,address_form,active,sms_enabled,email_enabled,created_at",
+    )
     .not("phone", "is", null)
     .order("created_at", { ascending: true })
     .limit(10000);

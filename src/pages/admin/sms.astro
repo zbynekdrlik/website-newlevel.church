@@ -159,7 +159,7 @@
         <div class="table-wrap">
           <table>
             <thead>
-              <tr><th></th><th>Meno</th><th>Telefón</th><th>Email</th><th>Stav</th></tr>
+              <tr><th></th><th>Meno</th><th>Rod oslovenia</th><th>Telefón</th><th>Email</th><th>Stav</th></tr>
             </thead>
             <tbody data-contacts></tbody>
           </table>
@@ -236,6 +236,7 @@
         </div>
         <label><span data-message-label>Text správy</span><textarea data-message rows="7" placeholder="Ahoj &#123;&#123;first_name&#125;&#125;, vidíme sa na New Level Youth?"></textarea></label>
         <p class="hint">Môžeš použiť: &#123;&#123;first_name&#125;&#125;, &#123;&#123;name&#125;&#125;, &#123;&#123;event_date&#125;&#125;, &#123;&#123;registration_url&#125;&#125;. Premenná &#123;&#123;event_date&#125;&#125; automaticky doplní termín vybraného podujatia.</p>
+        <p class="hint" data-address-form-hint>Napíš napríklad „Ak ešte nie si pokrstený/á“. Koncovka „ý/á“ sa prispôsobí rodu oslovenia pri mene príjemcu. Bez nastaveného rodu táto veta znie „Ak ešte nemáš za sebou krst“.</p>
         <div class="preview">
           <span data-preview data-preview-text>Ukážka sa zobrazí po napísaní správy.</span>
           <img class="preview-image" data-preview-image alt="Ukážka fotografie kampane" hidden />
@@ -262,6 +263,8 @@
     </main>
 
     <script>
+      import { renderContactTemplate } from "../../../supabase/functions/_shared/message_template";
+
       const DEFAULT_SUPABASE_URL = "https://kbpuhcuiljbwgxgiauku.supabase.co";
       const CONCEPTS_STORAGE_KEY = "messageConceptsV1";
       const MAX_CONCEPTS = 30;
@@ -269,6 +272,7 @@
         adminKey: "",
         contacts: [],
         selected: new Set(),
+        savingAddressForms: new Set(),
         event: null,
         campaigns: [],
         history: [],
@@ -642,7 +646,7 @@
       function updateCounts() {
         const visible = state.contacts.filter((contact) => contact.matches);
         $("[data-counts]").textContent = `${state.selected.size} vybraných / ${visible.length} v zozname`;
-        updateEmailSubjectPreview();
+        updateSegmentPreview();
       }
 
       function contactStatus(contact) {
@@ -690,21 +694,33 @@
         const visibleContacts = state.contacts.filter((contact) => contact.matches);
         if (!visibleContacts.length) {
           const row = document.createElement("tr");
-          row.innerHTML = `<td colspan="5" class="hint">Pre tento filter sa nenašli žiadne kontakty. Skús „Nie sú prihlásení na tento dátum“ alebo „Všetkým s kontaktom“.</td>`;
+          row.innerHTML = `<td colspan="6" class="hint">Pre tento filter sa nenašli žiadne kontakty. Skús „Nie sú prihlásení na tento dátum“ alebo „Všetkým s kontaktom“.</td>`;
           tbody.append(row);
         }
         for (const contact of visibleContacts) {
           const row = document.createElement("tr");
           const sendable = isContactSendable(contact);
           if (!sendable) row.classList.add("is-muted");
-          row.innerHTML = `
-            <td><input type="checkbox" data-contact-id="${contact.id}"></td>
-            <td>${contact.name || ""}</td>
-            <td>${contact.normalizedPhone || contact.phone || ""}</td>
-            <td>${contact.email || ""}</td>
-            <td>${contactStatus(contact)}</td>
-          `;
-          const checkbox = row.querySelector("input");
+          const checkbox = document.createElement("input");
+          checkbox.type = "checkbox";
+          checkbox.dataset.contactId = contact.id;
+          const label = contact.name || contact.email || contact.phone || "kontakt";
+          checkbox.setAttribute("aria-label", `Vybrať – ${label}`);
+          row.insertCell().append(checkbox);
+          row.insertCell().textContent = contact.name || "";
+          const form = document.createElement("select");
+          form.dataset.addressForm = contact.id;
+          form.setAttribute("aria-label", `Rod oslovenia – ${label}`);
+          form.add(new Option("Neurčený", ""));
+          form.add(new Option("Mužský", "masculine"));
+          form.add(new Option("Ženský", "feminine"));
+          form.value = contact.address_form || "";
+          form.disabled = state.savingAddressForms.has(contact.id);
+          form.addEventListener("change", () => saveAddressForm(contact, form).catch(showError));
+          row.insertCell().append(form);
+          row.insertCell().textContent = contact.normalizedPhone || contact.phone || "";
+          row.insertCell().textContent = contact.email || "";
+          row.insertCell().textContent = contactStatus(contact);
           checkbox.checked = state.selected.has(contact.id);
           checkbox.disabled = !sendable;
           if (!sendable) state.selected.delete(contact.id);
@@ -716,7 +732,27 @@
           tbody.append(row);
         }
         updateCounts();
-        updateSegmentPreview();
+      }
+
+      async function saveAddressForm(contact, select) {
+        state.savingAddressForms.add(contact.id);
+        select.disabled = true;
+        updateSchedule();
+        try {
+          const result = await api({ action: "set_address_form", contactId: contact.id, addressForm: select.value || null });
+          const current = state.contacts.find((item) => item.id === contact.id);
+          if (current) current.address_form = result.contact.address_form;
+          setResult("Rod oslovenia je uložený.");
+        } finally {
+          state.savingAddressForms.delete(contact.id);
+          const currentSelect = $(`[data-address-form="${contact.id}"]`);
+          if (currentSelect) {
+            currentSelect.disabled = false;
+            currentSelect.value = state.contacts.find((item) => item.id === contact.id)?.address_form || "";
+          }
+          updateSegmentPreview();
+          updateSchedule();
+        }
       }
 
       async function refreshConfig() {
@@ -940,15 +976,15 @@
           updateEmailSubjectPreview();
           return;
         }
-        const chars = [...text].length;
-        const hasUnicode = /[^\x00-\x7F]/.test(text);
+        const preview = renderPreviewTemplate(text);
+        const chars = [...preview].length;
+        const hasUnicode = /[^\x00-\x7F]/.test(preview);
         const single = hasUnicode ? 70 : 160;
         const multi = hasUnicode ? 67 : 153;
         const segments = chars <= single ? 1 : Math.ceil(chars / multi);
         $("[data-segments]").textContent = selectedChannels().includes("sms")
           ? `${chars} znakov, približne ${segments} SMS segment${segments === 1 ? "" : "y"}`
           : `${chars} znakov`;
-        const preview = renderPreviewTemplate(text);
         $("[data-preview]").textContent = preview || "Ukážka sa zobrazí po napísaní správy.";
         updateEmailSubjectPreview();
       }
@@ -1001,15 +1037,7 @@
           state.contacts.find((contact) => state.selected.has(contact.id)) ||
           state.contacts.find((contact) => contact.matches) ||
           state.contacts[0];
-        const eventDate = formatEventDate(state.event?.event_date || $("[data-event-date]").value || "");
-        return template
-          .replace(/\{\{\s*first_name\s*\}\}/g, first?.name?.trim().split(/\s+/)[0] || "priateľ")
-          .replace(/\{\{\s*name\s*\}\}/g, first?.name || "")
-          .replace(/\{\{\s*email\s*\}\}/g, first?.email || "")
-          .replace(/\{\{\s*phone\s*\}\}/g, first?.normalizedPhone || first?.phone || "")
-          .replace(/\{\{\s*event_name\s*\}\}/g, "New Level Party")
-          .replace(/\{\{\s*event_date\s*\}\}/g, eventDate)
-          .replace(/\{\{\s*registration_url\s*\}\}/g, "https://www.newlevel.church/youth/#registracia");
+        return renderContactTemplate(template, first || {}, state.event || { event_date: $("[data-event-date]").value });
       }
 
       function updateEmailSubjectPreview() {
@@ -1056,7 +1084,7 @@
         const safeEventDate = formatEventDate($("[data-event-date]").value);
         const eventLine = `\nTermín udalosti: ${safeEventDate}`;
         const whatsappLine = channels.includes("whatsapp") && whatsappMode === "template" ? `\nMeta šablóna: ${whatsappTemplateName} (${whatsappTemplateLanguage})\nWhatsApp {{2}}: ${formatWhatsAppTemplateDate()}${whatsappTemplateIncludesTime ? " o 18:00 (čas v šablóne)" : ""}` : "";
-        const confirmationBody = channels.length === 1 && usesWhatsAppTemplate() ? "Premenné šablóny sa doplnia menom a dátumom mládeže." : message;
+        const confirmationBody = channels.length === 1 && usesWhatsAppTemplate() ? "Premenné šablóny sa doplnia menom a dátumom mládeže." : renderPreviewTemplate(message);
         const ok = confirm(`Potvrdiť odoslanie?\n\nKanály: ${channelLabels.join(", ")}${smsLine}${emailLine}${whatsappLine}${eventLine}\n${recipientLine}${scheduleLine}\nRežim: ${sendNow ? "odoslať teraz" : "odoslať neskôr"}\n\n${confirmationBody}`);
         if (!ok) return;
         const result = await api({
@@ -1127,7 +1155,7 @@
       async function sendTestSms() {
         const sender = $("[data-sender]").value.trim();
         const phone = $("[data-test-phone]").value.trim();
-        const message = expandEmojiShortcodes($("[data-message]").value);
+        const message = renderPreviewTemplate(expandEmojiShortcodes($("[data-message]").value));
         if (!phone) throw new Error("Zadaj testovacie telefónne číslo.");
         if (!/^[A-Za-z0-9]{1,11}$/.test(sender)) throw new Error("Meno odosielateľa musí mať 1-11 písmen alebo čísiel bez medzier.");
         if (!message.trim()) throw new Error("Napíš text SMS.");
@@ -1277,6 +1305,7 @@
         $("[data-whatsapp-template-preview]").textContent = $("[data-whatsapp-template-name]").value.trim() || "youth_invitation";
         const templateOnly = channels.length === 1 && channels[0] === "whatsapp" && templateMode;
         $("[data-message]").disabled = templateOnly;
+        $("[data-address-form-hint]").hidden = templateOnly;
         $("[data-message-label]").textContent = templateOnly ? "Text správy (pri Meta šablóne sa nepoužije)" : "Text správy";
         updateSegmentPreview();
         updateSchedule();
@@ -1288,8 +1317,9 @@
         const submit = $("[data-submit]");
         submit.textContent = channelActionText(scheduled);
         if (state.editingCampaignId) submit.textContent = "Uložiť zmeny";
-        submit.disabled = state.sendInProgress || state.emailImageUploadInProgress;
-        $("[data-send-test-email]").disabled = state.emailImageUploadInProgress;
+        submit.disabled = state.sendInProgress || state.emailImageUploadInProgress || state.savingAddressForms.size > 0;
+        $("[data-send-test-email]").disabled = state.emailImageUploadInProgress || state.savingAddressForms.size > 0;
+        $("[data-send-test-sms]").disabled = state.savingAddressForms.size > 0;
       }
 
       function setDefaultSchedule() {

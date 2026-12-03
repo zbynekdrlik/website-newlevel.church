@@ -23,6 +23,44 @@ Deno.test("personalizes first name in an email subject", () => {
   assertEquals(subject, "Ahoj Alex, tu Kristián z New Level Youth");
 });
 
+Deno.test("personalizes the baptism invitation using the saved form of address", () => {
+  const template =
+    "Ahoj {{first_name}} 👋\nAk ešte nie si pokrstený/á, zajtra máš príležitosť.";
+  for (
+    const [name, address_form, wording] of [
+      ["Kristián", "masculine", "nie si pokrstený"],
+      ["Lucia", "feminine", "nie si pokrstená"],
+      ["Kristián", null, "nemáš za sebou krst"],
+      ["Lucia", undefined, "nemáš za sebou krst"],
+    ]
+  ) {
+    assertEquals(
+      renderContactTemplate(template, { name, address_form }, null),
+      `Ahoj ${name} 👋\nAk ešte ${wording}, zajtra máš príležitosť.`,
+    );
+  }
+});
+
+Deno.test("only inflects authored words with the paired ending", () => {
+  const template =
+    "{{name}}, si pozvaný/á! Si pripravený/á? https://example.sk/nový/á";
+  assertEquals(
+    renderContactTemplate(template, {
+      name: "Nový/á",
+      address_form: "feminine",
+    }, null),
+    "Nový/á, si pozvaná! Si pripravená? https://example.sk/nový/á",
+  );
+  assertEquals(
+    renderContactTemplate("Nie si pokrstený/á?", {}, null),
+    "Nemáš za sebou krst?",
+  );
+  assertEquals(
+    renderContactTemplate("Si pozvaný/á!", {}, null),
+    "Si pozvaný/á!",
+  );
+});
+
 Deno.test("supports whitespace inside subject placeholders", () => {
   const subject = renderContactTemplate(
     "Pozvánka pre {{ first_name }}",

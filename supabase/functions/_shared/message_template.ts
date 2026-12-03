@@ -99,6 +99,23 @@ export function whatsappTemplateHasFixedTime(
   return requested === true;
 }
 
+export type AddressForm = "masculine" | "feminine" | null;
+
+export function renderAddressForms(text: string, form: unknown) {
+  if (form === "masculine" || form === "feminine") {
+    const ending = form === "masculine" ? "ý" : "á";
+    return text.replace(
+      /(?<![\p{L}\p{N}_/])(\p{L}+)ý\/á(?![\p{L}\p{N}_/])/gu,
+      (_word, stem: string) => stem + ending,
+    );
+  }
+  // This common invitation has a natural gender-neutral equivalent.
+  return text.replace(
+    /(?<![\p{L}\p{N}_/])([Nn])ie si pokrstený\/á(?![\p{L}\p{N}_/])/gu,
+    (_phrase, initial: string) => initial + "emáš za sebou krst",
+  );
+}
+
 export function renderContactTemplate(
   template: string,
   contact: Record<string, unknown>,
@@ -120,7 +137,8 @@ export function renderContactTemplate(
     }),
   };
 
-  return template.replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (_match, key: string) => {
-    return values[key] ?? "";
-  });
+  return renderAddressForms(template, contact.address_form).replace(
+    /\{\{\s*([a-z_]+)\s*\}\}/g,
+    (_match, key: string) => values[key] ?? "",
+  );
 }

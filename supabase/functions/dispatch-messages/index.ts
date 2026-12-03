@@ -1,6 +1,7 @@
 import { json, readJsonBody } from "../_shared/contact.ts";
 import { requireAdmin } from "../_shared/admin.ts";
 import { sendTextBeeSms } from "../_shared/textbee.ts";
+import { renderAddressForms } from "../_shared/message_template.ts";
 import { partyEventLocalTimestamp } from "../_shared/party_event_time.ts";
 
 type DispatchMessagesBody = {
@@ -68,7 +69,7 @@ Deno.serve(async (req) => {
   const { data: contacts, error: contactsError } = await auth.admin
     .schema("invitation")
     .from("contacts")
-    .select("id,name,phone")
+    .select("id,name,phone,address_form")
     .eq("active", true)
     .eq("sms_enabled", true)
     .not("phone", "is", null)
@@ -116,7 +117,8 @@ Deno.serve(async (req) => {
   const results = [];
 
   for (const contact of candidates) {
-    const rendered = smsBody.replaceAll("{{name}}", contact.name ?? "kamarád");
+    const rendered = renderAddressForms(smsBody, contact.address_form)
+      .replaceAll("{{name}}", contact.name ?? "kamarád");
     const { data: log, error: logError } = await auth.admin
       .schema("invitation")
       .from("message_logs")

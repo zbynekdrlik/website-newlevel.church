@@ -114,6 +114,11 @@
 
 - Outbound SMS, WhatsApp, and email rows are stored in
   `invitation.message_queue`.
+- Free-text invitations use `invitation.contacts.address_form`, set per recipient
+  in the messaging admin. The shared renderer resolves Slovak `ý/á` endings.
+  An unset form keeps the authored wording, except `nie si pokrstený/á`, which
+  becomes `nemáš za sebou krst`. Apply `20261203150000_contact_address_form.sql`
+  before deploying the messaging functions and admin page.
 - Email campaign photos are normalized to JPEG and stored privately in the
   `email-campaign-images` Storage bucket. Email queue rows reference the image
   at `template_parameters.emailImagePath`; the shared dispatcher embeds a

@@ -1,6 +1,10 @@
 import { json, readJsonBody } from "../_shared/contact.ts";
 import { requireAdmin } from "../_shared/admin.ts";
 import { buildRegistrationUrl } from "../_shared/registration_url.ts";
+import {
+  type AddressForm,
+  renderAddressForms,
+} from "../_shared/message_template.ts";
 import { partyEventLocalTimestamp } from "../_shared/party_event_time.ts";
 
 type QueueBody = {
@@ -23,6 +27,7 @@ type QueueBody = {
 
 type QueueContact = {
   id: string;
+  address_form: AddressForm;
   name: string | null;
   email: string | null;
   phone: string | null;
@@ -133,7 +138,7 @@ Deno.serve(async (req) => {
   const { data: contacts, error: contactsError } = await auth.admin
     .schema("invitation")
     .from("contacts")
-    .select("id,name,email,phone,sms_enabled,email_enabled")
+    .select("id,name,email,phone,address_form,sms_enabled,email_enabled")
     .eq("active", true);
 
   if (contactsError || !contacts) {
@@ -171,7 +176,7 @@ Deno.serve(async (req) => {
     })
     .flatMap((contact) => {
       const registrationUrl = buildRegistrationUrl(contact);
-      const bodyText = messageBody
+      const bodyText = renderAddressForms(messageBody, contact.address_form)
         .replaceAll("{{name}}", contact.name ?? "kamarát")
         .replaceAll("{{registration_url}}", registrationUrl);
       if (
@@ -201,7 +206,7 @@ Deno.serve(async (req) => {
           automation_id: automationId,
           channel: "email",
           recipient: contact.email,
-          subject,
+          subject: renderAddressForms(subject, contact.address_form),
           body: bodyText,
           scheduled_for: scheduledFor,
         }];

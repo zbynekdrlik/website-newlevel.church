@@ -7,13 +7,8 @@ import { formatEventDate } from '../utils/site-events';
 
 <section class="editorial-section editorial-events" id="akcie" aria-labelledby="events-heading" data-upcoming-events>
   <div class="editorial-shell">
-    <div class="editorial-events__heading">
-      <div>
-        <p class="editorial-kicker">// STRETNIME SA</p>
-        <h2 class="editorial-display editorial-section__title" id="events-heading">NAJBLIŽŠIE <span>AKCIE.</span></h2>
-      </div>
-      <p class="editorial-copy">Pozrite sa, čo sa chystá v našom zbore a okolí.</p>
-    </div>
+    <p class="editorial-kicker">// STRETNIME SA</p>
+    <h2 class="editorial-display editorial-section__title" id="events-heading">NAJBLIŽŠIE <span>AKCIE.</span></h2>
 
     <div class="editorial-events__list" data-event-list>
       {upcomingEvents.events.map((event) => {
