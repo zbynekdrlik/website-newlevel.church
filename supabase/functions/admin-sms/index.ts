@@ -25,7 +25,8 @@ import {
   updateSmsCampaignStatuses,
 } from "../_shared/sms_campaigns.ts";
 import {
-  EMAIL_IMAGE_SIGNED_URL_TTL_SECONDS,
+  createEmailImageUrl,
+  EMAIL_IMAGE_BUCKET,
   isValidCampaignImage,
   MAX_CAMPAIGN_IMAGE_BYTES,
   renderPartyEmailHtml,
@@ -72,7 +73,6 @@ type AdminSmsBody = {
   fileName?: string;
 };
 
-const EMAIL_IMAGE_BUCKET = "email-campaign-images";
 const MAX_EMAIL_IMAGE_BYTES = MAX_CAMPAIGN_IMAGE_BYTES;
 const MAX_EMAIL_IMAGE_REQUEST_BYTES = 1_500_000;
 
@@ -162,17 +162,6 @@ function cleanEmailImagePath(value: unknown) {
       /^campaign\/[0-9a-f-]{36}\.jpg$/i.test(path)
     ? path
     : null;
-}
-
-async function createEmailImageUrl(admin: any, path: string) {
-  try {
-    const { data, error } = await admin.storage
-      .from(EMAIL_IMAGE_BUCKET)
-      .createSignedUrl(path, EMAIL_IMAGE_SIGNED_URL_TTL_SECONDS);
-    return error || !data?.signedUrl ? null : data.signedUrl;
-  } catch {
-    return null;
-  }
 }
 
 function cleanChannels(value: unknown): MessageChannel[] {

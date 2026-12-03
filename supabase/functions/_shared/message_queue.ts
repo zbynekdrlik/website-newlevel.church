@@ -1,5 +1,6 @@
 import {
-  EMAIL_IMAGE_SIGNED_URL_TTL_SECONDS,
+  createEmailImageUrl,
+  EMAIL_IMAGE_BUCKET,
   renderPartyEmailHtml,
   sendEmail,
 } from "./email.ts";
@@ -44,7 +45,6 @@ type RegistrationContact = {
   phone: string | null;
 };
 
-const EMAIL_IMAGE_BUCKET = "email-campaign-images";
 type EmailImageUrlCache = Map<string, Promise<string | null>>;
 type WhatsAppImageUrlCache = Map<string, Promise<string | null>>;
 
@@ -88,16 +88,7 @@ async function sendQueuedEmail(
   if (path) {
     let imageUrlPromise = imageUrlCache.get(path);
     if (!imageUrlPromise) {
-      imageUrlPromise = (async () => {
-        try {
-          const { data, error } = await admin.storage
-            .from(EMAIL_IMAGE_BUCKET)
-            .createSignedUrl(path, EMAIL_IMAGE_SIGNED_URL_TTL_SECONDS);
-          return error || !data?.signedUrl ? null : data.signedUrl;
-        } catch {
-          return null;
-        }
-      })();
+      imageUrlPromise = createEmailImageUrl(admin, path);
       imageUrlCache.set(path, imageUrlPromise);
     }
     imageUrl = await imageUrlPromise ?? undefined;

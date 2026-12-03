@@ -1,3 +1,5 @@
+import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
+
 export type EmailSendResult =
   | { ok: true; providerMessageId: string | null }
   | { ok: false; errorCode: string; errorMessage: string };
@@ -12,7 +14,23 @@ type PartyEmailOptions = {
 };
 
 export const MAX_CAMPAIGN_IMAGE_BYTES = 900_000;
-export const EMAIL_IMAGE_SIGNED_URL_TTL_SECONDS = 7 * 24 * 60 * 60;
+export const EMAIL_IMAGE_BUCKET = "email-campaign-images";
+const EMAIL_IMAGE_SIGNED_URL_TTL_SECONDS = 7 * 24 * 60 * 60;
+
+export async function createEmailImageUrl(admin: SupabaseClient, path: string) {
+  try {
+    const { data, error } = await admin.storage.from(EMAIL_IMAGE_BUCKET)
+      .createSignedUrl(path, EMAIL_IMAGE_SIGNED_URL_TTL_SECONDS);
+    if (error || !data?.signedUrl) return null;
+    const token = new URL(data.signedUrl).searchParams.get("token");
+    if (!token) return null;
+    const url = new URL("https://www.newlevel.church/email-images/" + path);
+    url.searchParams.set("token", token);
+    return url.href;
+  } catch {
+    return null;
+  }
+}
 
 export function isValidCampaignImage(bytes: Uint8Array) {
   return bytes.length > 0 && bytes.length <= MAX_CAMPAIGN_IMAGE_BYTES &&

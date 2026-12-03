@@ -7,8 +7,7 @@ from pathlib import Path
 API = "https://api.cloudflare.com/client/v4"
 
 
-def load_env():
-    path = Path(".env")
+def load_env(path=Path(".env")):
     if not path.exists():
         raise SystemExit(".env neexistuje")
 
