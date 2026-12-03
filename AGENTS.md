@@ -118,7 +118,10 @@
   in the messaging admin. The shared renderer resolves Slovak `ý/á` endings.
   An unset form keeps the authored wording, except `nie si pokrstený/á`, which
   becomes `nemáš za sebou krst`. Apply `20261203150000_contact_address_form.sql`
-  before deploying the messaging functions and admin page.
+  before deploying `admin-sms`, `dispatch-message-cron`, `dispatch-message-queue`,
+  `dispatch-messages` and `queue-party-invitations`. The push-to-main workflow
+  deploys only the website. An `Unknown action` response when saving the form
+  means the target `admin-sms` deployment lacks `set_address_form`.
 - Email campaign photos are normalized to JPEG and stored privately in the
   `email-campaign-images` Storage bucket. Email queue rows reference the image
   at `template_parameters.emailImagePath`; the shared dispatcher embeds a

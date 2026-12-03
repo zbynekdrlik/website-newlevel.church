@@ -1,10 +1,12 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import upcomingEvents from '../../content/homepage/upcoming-events.json';
 import page from '../../content/party/page.json';
 import contactInfo from '../../content/settings/contact.json';
 import general from '../../content/settings/general.json';
 import { getPartyPhotos } from '../../utils/gallery';
 
+const baptismEvent = upcomingEvents.events.find((event) => event.slug === 'krsty-na-youth');
 const partyPhotos = getPartyPhotos();
 const excludedHeroBackgroundImages = new Set([
   '/images/uploads/party-image00003.jpg',
@@ -596,6 +598,11 @@ const instagramIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 
                 Odoslať registráciu
               </button>
             </form>
+            {baptismEvent?.registrationUrl && (
+              <p id="baptism-signup" class="mt-5 text-center" data-closes-at={baptismEvent.registrationClosesAt}>
+                Ideš sa krstiť? <a class="registration-text-button" href={baptismEvent.registrationUrl}>Prihlás sa aj na krst.</a>
+              </p>
+            )}
             <div class="registration-cancellation">
               <button type="button" id="cancel-open" class="registration-text-button" aria-expanded="false" aria-controls="cancel-request-form">Už si prihlásený? Odhlás sa</button>
               <form id="cancel-request-form" class="cancellation-form" hidden>
@@ -630,6 +637,17 @@ const instagramIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 
     </section>
   </div>
 </BaseLayout>
+
+<script>
+  import { onRegistrationDeadline } from '../../utils/site-events';
+
+  const baptismSignup = document.querySelector<HTMLElement>('#baptism-signup');
+  if (baptismSignup?.dataset.closesAt) {
+    const closesAt = baptismSignup.dataset.closesAt;
+    baptismSignup.hidden = Date.now() >= Date.parse(closesAt);
+    onRegistrationDeadline(closesAt, () => { baptismSignup.hidden = true; });
+  }
+</script>
 
 <style is:global>
   .registration-poster-section {
