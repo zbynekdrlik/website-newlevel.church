@@ -27,7 +27,7 @@ type SendResult =
 type QueueMessage = {
   id: string;
   automation_id: string;
-  contact_id: string;
+  contact_id: string | null;
   channel: "sms" | "whatsapp" | "email";
   recipient: string;
   subject: string | null;
@@ -395,7 +395,11 @@ export async function dispatchDueMessages(
 
   const queueMessages = messages as QueueMessage[];
   const contactIds = [
-    ...new Set(queueMessages.map((message) => message.contact_id)),
+    ...new Set(
+      queueMessages.flatMap((message) =>
+        message.contact_id ? [message.contact_id] : []
+      ),
+    ),
   ];
   const { data: contacts } = contactIds.length
     ? await admin
@@ -415,10 +419,12 @@ export async function dispatchDueMessages(
   const emailImageUrlCache: EmailImageUrlCache = new Map();
   const whatsappImageUrlCache: WhatsAppImageUrlCache = new Map();
   for (const message of queueMessages) {
-    const contact = contactsById.get(message.contact_id) ?? {
-      email: message.channel === "email" ? message.recipient : null,
-      phone: message.channel === "sms" ? message.recipient : null,
-    };
+    const contact =
+      (message.contact_id ? contactsById.get(message.contact_id) : undefined) ??
+        {
+          email: message.channel === "email" ? message.recipient : null,
+          phone: message.channel === "sms" ? message.recipient : null,
+        };
     const registrationUrl = buildRegistrationUrl(contact);
     const renderedBody = message.body.replaceAll(
       "{{registration_url}}",

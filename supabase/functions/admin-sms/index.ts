@@ -41,11 +41,21 @@ import {
 import { partyEventLocalTimestamp } from "../_shared/party_event_time.ts";
 import { audienceMatches, type AudienceType } from "../_shared/audience.ts";
 
+import {
+  loadGroupContacts,
+  parseGroupEmails,
+  readGroupRows,
+} from "./groups.ts";
+
 type MessageChannel = "sms" | "whatsapp" | "email";
 type WhatsAppMode = "template" | "text";
 
 type AdminSmsBody = {
   action?: string;
+  groupId?: string;
+  siteEventId?: string;
+  partyEventId?: string;
+  emails?: string;
   eventId?: string;
   eventDate?: string;
   audienceType?: AudienceType;
@@ -85,7 +95,8 @@ type ContactRow = {
   active: boolean;
   sms_enabled: boolean;
   email_enabled: boolean;
-  created_at: string;
+  created_at?: string;
+  preferenceId?: string | null;
 };
 
 type RegistrationRow = {
@@ -413,7 +424,16 @@ async function loadAudience(
     registrationRows.map((row: RegistrationRow) => row.contact_id),
   );
 
-  return (contacts as ContactRow[]).map(
+  return describeAudience(contacts, audienceType, selectedEvent, ever);
+}
+
+function describeAudience(
+  contacts: ContactRow[],
+  audienceType: AudienceType,
+  selectedEvent = new Set<string>(),
+  ever = new Set<string>(),
+) {
+  return contacts.map(
     (contact: ContactRow): AudienceContact => {
       const normalizedPhone = normalizeE164(contact.phone);
       const smsEligibility = smsRecipientEligibility(normalizedPhone);
@@ -482,6 +502,45 @@ Deno.serve(async (req) => {
 
   const body = parsed.data as AdminSmsBody;
   const action = body.action ?? "config";
+
+  const groupId = cleanUuid(body.groupId);
+  if (body.groupId != null && !groupId) {
+    return json(req, { success: false, error: "Neplatná skupina." }, 400);
+  }
+  if (
+    groupId &&
+    !["list_audience", "manual_send", "import_group_emails"].includes(action)
+  ) {
+    return json(req, {
+      success: false,
+      error: "Táto akcia nepodporuje skupiny.",
+    }, 400);
+  }
+  async function messageAudience() {
+    if (groupId) {
+      const date = body.eventDate ?? nextFridayDate();
+      return {
+        event: {
+          id: null,
+          event_date: date,
+          starts_at: partyEventLocalTimestamp(date, "18:00"),
+        },
+        contacts: describeAudience(
+          await loadGroupContacts(admin, groupId),
+          "custom_selection",
+        ),
+      };
+    }
+    const event = await getOrCreateEvent(admin, body);
+    return {
+      event,
+      contacts: await loadAudience(
+        admin,
+        event.id,
+        body.audienceType ?? "all_with_phone",
+      ),
+    };
+  }
 
   try {
     if (action === "config") {
@@ -566,6 +625,81 @@ Deno.serve(async (req) => {
       return json(req, { success: true, signedUrl: data.signedUrl });
     }
 
+    if (action === "list_groups") {
+      const db = admin.schema("invitation");
+      const [groups, siteEvents, partyEvents] = await Promise.all([
+        readGroupRows(() =>
+          db.from("message_groups").select(
+            "id,name,site_event_id,party_event_id",
+          )
+        ),
+        readGroupRows(() =>
+          db.from("site_events").select("id,title,starts_at")
+        ),
+        readGroupRows(() =>
+          db.from("party_events").select("id,title,event_date")
+        ),
+      ]);
+      return json(req, { success: true, groups, siteEvents, partyEvents });
+    }
+
+    if (action === "create_group") {
+      const name = typeof body.name === "string" ? body.name.trim() : "";
+      if (
+        !name || name.length > 100 || (body.siteEventId && body.partyEventId) ||
+        (body.siteEventId != null && !cleanUuid(body.siteEventId)) ||
+        (body.partyEventId != null && !cleanUuid(body.partyEventId))
+      ) {
+        return json(req, {
+          success: false,
+          error: "Skontroluj názov skupiny a vybranú akciu.",
+        }, 400);
+      }
+      const { data, error } = await admin.schema("invitation").from(
+        "message_groups",
+      )
+        .insert({
+          name,
+          site_event_id: body.siteEventId ?? null,
+          party_event_id: body.partyEventId ?? null,
+        })
+        .select("id").single();
+      if (error?.code === "23505") {
+        return json(req, {
+          success: false,
+          error: "Skupina s týmto názvom už existuje.",
+        }, 409);
+      }
+      if (error || !data) throw new Error("Skupinu sa nepodarilo vytvoriť.");
+      return json(req, { success: true, groupId: data.id });
+    }
+
+    if (action === "import_group_emails") {
+      if (!groupId) {
+        return json(req, { success: false, error: "Vyber skupinu." }, 400);
+      }
+      let emails: string[];
+      try {
+        emails = parseGroupEmails(body.emails);
+      } catch (error) {
+        return json(
+          req,
+          { success: false, error: (error as Error).message },
+          400,
+        );
+      }
+      const { error, count } = await admin.schema("invitation").from(
+        "message_group_emails",
+      )
+        .upsert(emails.map((email) => ({ group_id: groupId, email })), {
+          onConflict: "group_id,email",
+          ignoreDuplicates: true,
+          count: "exact",
+        });
+      if (error) throw new Error("Import emailov sa nepodaril.");
+      return json(req, { success: true, added: count });
+    }
+
     if (action === "list_events") {
       const { data, error } = await admin
         .schema("invitation")
@@ -608,9 +742,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === "list_audience") {
-      const event = await getOrCreateEvent(admin, body);
-      const audienceType = body.audienceType ?? "all_with_phone";
-      const contacts = await loadAudience(admin, event.id, audienceType);
+      const { event, contacts } = await messageAudience();
       return json(req, {
         success: true,
         event,
@@ -745,8 +877,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === "manual_send") {
-      const event = await getOrCreateEvent(admin, body);
-      const audienceType = body.audienceType ?? "all_with_phone";
+      const { event, contacts } = await messageAudience();
       const selectedIds = new Set(cleanUuidList(body.selectedContactIds));
       const channels = cleanChannels(body.channels);
       const emailImagePath = body.emailImage
@@ -844,14 +975,13 @@ Deno.serve(async (req) => {
         ? event.event_date
         : "";
       const sendDate = bratislavaDate(scheduledFor);
-      if (eventDate && sendDate && sendDate > eventDate) {
+      if (!groupId && eventDate && sendDate && sendDate > eventDate) {
         return json(req, {
           success: false,
           error: "Správu nie je možné naplánovať po dátume udalosti.",
         }, 400);
       }
 
-      const contacts = await loadAudience(admin, event.id, audienceType);
       const recipients = contacts
         .filter((contact: AudienceContact) => selectedIds.has(contact.id))
         .filter((contact: AudienceContact) =>
@@ -894,7 +1024,8 @@ Deno.serve(async (req) => {
         const baseRow = {
           batch_id: batch.id,
           event_id: null,
-          contact_id: contact.id,
+          contact_id: groupId ? null : contact.id,
+          ...(groupId ? { group_id: groupId } : {}),
           automation_id: automationId,
           body: bodyText,
           status: "queued",
@@ -971,13 +1102,12 @@ Deno.serve(async (req) => {
         );
       }
 
-      const { data: insertedRows, error: queueError } = await admin
+      const { error: queueError } = await admin
         .schema("invitation")
         .from("message_queue")
-        .insert(rows)
-        .select("id,contact_id,channel,recipient,body");
+        .insert(rows);
 
-      if (queueError || !insertedRows) {
+      if (queueError) {
         throw new Error(
           queueError?.message
             ? `Queue insert failed: ${queueError.message}`
@@ -990,7 +1120,7 @@ Deno.serve(async (req) => {
           success: true,
           mode: "manual_scheduled",
           automationId,
-          queued: insertedRows.length,
+          queued: rows.length,
           duplicatesSkipped,
           channels,
           whatsappMode: channels.includes("whatsapp") ? whatsappMode : null,
@@ -1003,7 +1133,7 @@ Deno.serve(async (req) => {
 
       const processed = await dispatchDueMessages(
         admin,
-        Math.min(insertedRows.length, 50),
+        Math.min(rows.length, 50),
         { automationId },
       );
 
@@ -1011,7 +1141,7 @@ Deno.serve(async (req) => {
         success: processed.ok,
         mode: "manual_now",
         automationId,
-        queued: insertedRows.length,
+        queued: rows.length,
         duplicatesSkipped,
         channels,
         whatsappMode: channels.includes("whatsapp") ? whatsappMode : null,

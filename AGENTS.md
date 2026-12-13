@@ -120,6 +120,13 @@
   verifies the apex DNS record before writing.
 - Outbound SMS, WhatsApp, and email rows are stored in
   `invitation.message_queue`.
+- SMS admin groups combine private manual email imports with current registrations
+  for one optional site event or Youth date. The `message_group_members` view
+  reads submitted addresses (including family and baptism fields). Group-only
+  addresses stay out of the Youth contact pool. Manual group sends use a group ID
+  on the queue row and recheck channel eligibility. Apply
+  `20261213120000_message_groups.sql` before deploying `admin-sms`,
+  `dispatch-message-cron`, `dispatch-message-queue` and the admin page.
 - Free-text invitations use `invitation.contacts.address_form`, set per recipient
   in the messaging admin. The shared renderer resolves Slovak `ý/á` endings.
   An unset form keeps the authored wording, except `nie si pokrstený/á`, which

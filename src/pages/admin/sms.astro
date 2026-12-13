@@ -67,6 +67,12 @@
       .concept-toolbar { display: grid; grid-template-columns: minmax(240px, 1fr) auto auto auto; gap: 10px; align-items: end; margin-top: 14px; }
       button:disabled { cursor: not-allowed; opacity: .45; }
       .primary { border-color: #38bdf8; background: #0c4a6e; }
+      .group-tools { margin-top: 12px; }
+      .group-tools summary { width: fit-content; cursor: pointer; }
+      .group-tools form { display: grid; gap: 10px; margin: 12px 0; }
+      .group-tools button, .group-tools input[type=file] { width: fit-content; max-width: 100%; }
+      .group-tools textarea { margin: 0; min-height: 76px; }
+      [data-group-link], [data-group-status]:not(:empty) { margin-top: 10px; }
       .date-summary { margin-top: 12px; color: #7dd3fc; font-weight: 800; }
 
       @media (max-width: 820px) {
@@ -146,9 +152,34 @@
               <option value="registered_for_event">Prihláseným na tento dátum</option>
               <option value="previously_registered_not_registered">Boli už prihlásení, ale nie na tento dátum</option>
               <option value="all_with_phone">Všetkým s kontaktom</option>
+              <optgroup label="Skupiny" data-group-options></optgroup>
             </select>
           </label>
         </div>
+        <details class="group-tools">
+          <summary>Vytvoriť skupinu</summary>
+          <form data-group-form>
+            <div class="grid">
+              <label>Názov skupiny<input name="name" required maxlength="100" /></label>
+              <label>Prepojiť s akciou<select data-group-event><option value="">Bez prepojenia</option></select></label>
+            </div>
+            <p class="hint">Pri prepojení sa v skupine zobrazia existujúce aj nové prihlášky na danú akciu.</p>
+            <button type="submit">Vytvoriť skupinu</button>
+          </form>
+        </details>
+        <div data-group-tools hidden>
+          <p class="hint" data-group-link></p>
+          <details class="group-tools">
+            <summary>Importovať emaily do skupiny</summary>
+            <form data-import-form>
+              <label>Emailové adresy<textarea data-import-text required rows="3" placeholder="jana@example.sk, peter@example.sk"></textarea></label>
+              <p class="hint">Vlož najviac 2 000 adries oddelených čiarkou, bodkočiarkou alebo novým riadkom. Môžeš načítať aj jednostĺpcový CSV alebo TXT súbor.</p>
+              <label>Načítať zo súboru<input data-import-file type="file" accept=".csv,.txt,text/csv,text/plain" /></label>
+              <button type="submit">Pridať emaily</button>
+            </form>
+          </details>
+        </div>
+        <p class="hint" data-group-status role="status"></p>
         <p class="date-summary" data-event-date-summary></p>
         <div class="actions">
           <button type="button" data-select-filtered>Vybrať všetkých</button>
@@ -278,6 +309,8 @@
         history: [],
         editingCampaignId: null,
         audienceStats: null,
+        groups: [],
+        audienceRequest: 0,
         concepts: [],
         sendInProgress: false,
         emailImageUploadInProgress: false,
@@ -669,7 +702,7 @@
           else blocked.push("WhatsApp nedostupný");
         }
         if (channels.includes("email")) {
-          if (contact.emailEligible || (contact.active && isValidEmail(contact.email))) ready.push("Email");
+          if (contact.emailEligible) ready.push("Email");
           else if (!isValidEmail(contact.email)) blocked.push("Email chýba");
           else if (!contact.email_enabled) blocked.push("Email vypnutý");
           else blocked.push("Email nedostupný");
@@ -683,7 +716,7 @@
         return channels.some((channel) => {
           if (channel === "sms") return contact.smsEligible;
           if (channel === "whatsapp") return contact.whatsappEligible;
-          if (channel === "email") return contact.emailEligible || (contact.active && isValidEmail(contact.email));
+          if (channel === "email") return contact.emailEligible;
           return false;
         });
       }
@@ -694,7 +727,7 @@
         const visibleContacts = state.contacts.filter((contact) => contact.matches);
         if (!visibleContacts.length) {
           const row = document.createElement("tr");
-          row.innerHTML = `<td colspan="6" class="hint">Pre tento filter sa nenašli žiadne kontakty. Skús „Nie sú prihlásení na tento dátum“ alebo „Všetkým s kontaktom“.</td>`;
+          row.innerHTML = `<td colspan="6" class="hint">V tomto zozname zatiaľ nie sú žiadne kontakty.</td>`;
           tbody.append(row);
         }
         for (const contact of visibleContacts) {
@@ -715,7 +748,7 @@
           form.add(new Option("Mužský", "masculine"));
           form.add(new Option("Ženský", "feminine"));
           form.value = contact.address_form || "";
-          form.disabled = state.savingAddressForms.has(contact.id);
+          form.disabled = contact.preferenceId === null || state.savingAddressForms.has(contact.id);
           form.addEventListener("change", () => saveAddressForm(contact, form).catch(showError));
           row.insertCell().append(form);
           row.insertCell().textContent = contact.normalizedPhone || contact.phone || "";
@@ -739,7 +772,7 @@
         select.disabled = true;
         updateSchedule();
         try {
-          const result = await api({ action: "set_address_form", contactId: contact.id, addressForm: select.value || null });
+          const result = await api({ action: "set_address_form", contactId: contact.preferenceId ?? contact.id, addressForm: select.value || null });
           const current = state.contacts.find((item) => item.id === contact.id);
           if (current) current.address_form = result.contact.address_form;
           setResult("Rod oslovenia je uložený.");
@@ -769,6 +802,7 @@
         await refreshConfig();
         await loadCampaigns();
         await loadHistory();
+        await loadGroups();
         await loadAudience();
         await restoreEmailImagePreview();
         $("[data-access]").open = false;
@@ -783,12 +817,72 @@
         setResult("Kľúč vymazaný");
       }
 
+      function selectedGroupId() {
+        const value = $("[data-audience]").value;
+        return value.startsWith("group:") ? value.slice(6) : null;
+      }
+
+      async function loadGroups(selectId = selectedGroupId()) {
+        const { groups, siteEvents, partyEvents } = await api({ action: "list_groups" });
+        state.groups = groups;
+        const options = $("[data-group-options]");
+        options.replaceChildren(...groups.sort((a, b) => a.name.localeCompare(b.name, "sk"))
+          .map((group) => new Option(group.name, "group:" + group.id)));
+        if (selectId) $("[data-audience]").value = "group:" + selectId;
+        const events = [
+          ...siteEvents.map((e) => ({ value: "site:" + e.id, title: e.title, date: new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Bratislava" }).format(new Date(e.starts_at)) })),
+          ...partyEvents.map((e) => ({ value: "party:" + e.id, title: e.title, date: e.event_date })),
+        ].sort((a, b) => b.date.localeCompare(a.date));
+        $("[data-group-event]").replaceChildren(new Option("Bez prepojenia", ""),
+          ...events.map((e) => new Option(e.title + " · " + e.date.split("-").reverse().join("."), e.value)));
+      }
+
+      async function createGroup(form) {
+        const name = form.elements.name.value.trim();
+        const [type, id] = $("[data-group-event]").value.split(":");
+        const result = await api({ action: "create_group", name,
+          siteEventId: type === "site" ? id : null, partyEventId: type === "party" ? id : null });
+        form.reset();
+        form.closest("details").open = false;
+        await loadGroups(result.groupId);
+        await loadAudience();
+        $("[data-group-status]").textContent = `Skupina „${name}“ je vytvorená.`;
+      }
+
+      async function importEmails(form) {
+        const groupId = selectedGroupId();
+        if (!groupId) throw new Error("Vyber skupinu.");
+        const { added } = await api({ action: "import_group_emails", groupId, emails: $("[data-import-text]").value });
+        if (selectedGroupId() !== groupId) return;
+        form.reset();
+        await loadAudience();
+        $("[data-group-status]").textContent = `Import je hotový. Nové ručne pridané adresy: ${added}.`;
+      }
+
       async function loadAudience() {
+        const request = ++state.audienceRequest;
+        const groupId = selectedGroupId();
+        const group = state.groups.find((item) => item.id === groupId);
+        $("[data-group-tools]").hidden = !group;
+        if (group && state.editingCampaignId) {
+          state.editingCampaignId = null;
+          updateSchedule();
+        }
+        $("[data-group-status]").textContent = "";
+        const link = group?.site_event_id ? "site:" + group.site_event_id : "party:" + group?.party_event_id;
+        const eventOption = Array.from($("[data-group-event]").options).find((option) => option.value === link);
+        $("[data-group-link]").textContent = eventOption ? "Prepojená akcia: " + eventOption.text : "";
+        state.contacts = [];
+        state.selected.clear();
+        renderContacts();
+        $("[data-audience-summary]").textContent = "Načítavam príjemcov…";
         const result = await api({
           action: "list_audience",
           eventDate: $("[data-event-date]").value,
-          audienceType: $("[data-audience]").value,
+          audienceType: groupId ? "custom_selection" : $("[data-audience]").value,
+          groupId,
         });
+        if (request !== state.audienceRequest) return;
         state.event = result.event || null;
         state.contacts = result.contacts || [];
         state.audienceStats = {
@@ -802,7 +896,7 @@
         const visible = state.contacts.filter((contact) => contact.matches);
         const usable = visible.filter((contact) => isContactSendable(contact));
         const notRegistered = Math.max(0, state.audienceStats.total - state.audienceStats.selectedEventRegistrations);
-        $("[data-audience-summary]").textContent = `Kontakty spolu: ${state.audienceStats.total} · prihlásení na tento dátum: ${state.audienceStats.selectedEventRegistrations} · neprihlásení: ${notRegistered}`;
+        $("[data-audience-summary]").textContent = groupId ? `Kontakty v skupine: ${visible.length}` : `Kontakty spolu: ${state.audienceStats.total} · prihlásení na tento dátum: ${state.audienceStats.selectedEventRegistrations} · neprihlásení: ${notRegistered}`;
         setResult(`Načítané: ${visible.length} v zozname, ${usable.length} použiteľných`);
       }
 
@@ -1076,8 +1170,10 @@
         localStorage.setItem("smsSender", sender);
         localStorage.setItem("smsEmailSubject", subject);
         localStorage.setItem("smsChannels", JSON.stringify(channels));
-        const audience = $("[data-audience]").value;
-        const recipientLine = `Príjemcov: ${selected.length}`;
+        const groupId = selectedGroupId();
+        const audience = groupId ? "custom_selection" : $("[data-audience]").value;
+        const groupName = state.groups.find((group) => group.id === groupId)?.name;
+        const recipientLine = groupName ? `Skupina: ${groupName} · príjemcov: ${selected.length}` : `Príjemcov: ${selected.length}`;
         const scheduleLine = sendNow ? "" : `\nČas: ${localDateTimeLabel(scheduledFor)}`;
         const smsLine = channels.includes("sms") ? `\nOdosielateľ SMS: ${sender}` : "";
         const emailLine = channels.includes("email") ? `\nPredmet emailu (ukážka): ${renderPreviewTemplate(subject)}` : "";
@@ -1101,6 +1197,7 @@
           emailCtaEnabled: $("[data-email-cta]").checked,
           eventDate: $("[data-event-date]").value,
           audienceType: audience,
+          groupId,
           selectedContactIds: selected,
           sendNow,
           scheduledFor,
@@ -1126,6 +1223,11 @@
             failed.debugDetails ? `Debug: ${failed.debugDetails}` : "",
           ].filter(Boolean);
           throw new Error(parts.join("\n"));
+        }
+        if (sent < result.queued && deliveries.length === 50) {
+          await loadHistory();
+          setResult(`Odoslané: ${sent}. Na ďalšie spracovanie čaká ${result.queued - sent} správ.`);
+          return;
         }
         if (sent !== result.queued) {
           throw new Error("Nie všetky správy boli prijaté providerom. Pozri históriu nižšie.");
@@ -1341,6 +1443,27 @@
       }
 
       function bind() {
+        for (const [selector, save] of [["[data-group-form]", createGroup], ["[data-import-form]", importEmails]]) {
+          $(selector).addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const button = form.querySelector("button");
+            if (button.disabled) return;
+            button.disabled = true;
+            try { await save(form); } catch (error) { showError(error); }
+            finally { button.disabled = false; }
+          });
+        }
+        $("[data-import-file]").addEventListener("change", async (event) => {
+          const file = event.target.files[0];
+          if (!file) return;
+          try {
+            const groupId = selectedGroupId();
+            if (file.size > 300000) throw new Error("Súbor môže mať najviac 300 kB.");
+            const text = await file.text();
+            if (groupId === selectedGroupId() && event.target.files[0] === file) $("[data-import-text]").value = text;
+          } catch (error) { showError(error); }
+        });
         $("[data-save-key]").addEventListener("click", () => saveKey().catch(showError));
         $("[data-clear-key]").addEventListener("click", clearKey);
         $("[data-refresh]").addEventListener("click", () => saveKey().catch(showError));
@@ -1360,7 +1483,10 @@
           renderContacts();
         });
         $("[data-deselect]").addEventListener("click", () => { state.selected.clear(); renderContacts(); });
-        $("[data-audience]").addEventListener("change", () => loadAudience().catch(showError));
+        $("[data-audience]").addEventListener("change", () => {
+          $("[data-import-form]").reset();
+          loadAudience().catch(showError);
+        });
         $("[data-event-date]").addEventListener("change", () => loadAudience().catch(showError));
         $("[data-message]").addEventListener("input", updateSegmentPreview);
         $("[data-email-subject]").addEventListener("input", () => {
