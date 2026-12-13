@@ -130,11 +130,13 @@ export function renderContactTemplate(
     phone: typeof contact.phone === "string" ? contact.phone : "",
     event_name: String(event?.title ?? "New Level Party"),
     event_date: formatEventDate(event, sentAt),
-    registration_url: buildRegistrationUrl({
-      name,
-      email: typeof contact.email === "string" ? contact.email : null,
-      phone: typeof contact.phone === "string" ? contact.phone : null,
-    }),
+    registration_url: event && "registrationUrl" in event
+      ? String(event.registrationUrl ?? "")
+      : buildRegistrationUrl({
+        name,
+        email: typeof contact.email === "string" ? contact.email : null,
+        phone: typeof contact.phone === "string" ? contact.phone : null,
+      }),
   };
 
   return renderAddressForms(template, contact.address_form).replace(

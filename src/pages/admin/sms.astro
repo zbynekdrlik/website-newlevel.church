@@ -263,6 +263,7 @@
           <p class="hint">Ukážka predmetu: <strong data-email-subject-preview></strong></p>
           <div class="channel-settings">
             <label class="inline-check"><input data-email-cta type="checkbox" checked />Zobraziť tlačidlo „Potvrdiť účasť“ v emaili</label>
+            <a data-email-cta-target class="hint" hidden target="_blank" rel="noopener"></a>
           </div>
           <div class="test-grid">
             <label>Testovací email<input data-test-email type="email" placeholder="vas@email.sk" /></label>
@@ -896,6 +897,14 @@
         });
         if (request !== state.audienceRequest) return;
         state.event = result.event || null;
+        const siteEvent = state.event && "registrationUrl" in state.event;
+        $("[data-event-date]").parentElement.hidden = Boolean(siteEvent);
+        const subject = $("[data-email-subject]");
+        if (siteEvent && subject.value === "Pozvánka na New Level Youth") subject.value = "{{event_name}}";
+        const ctaLink = $("[data-email-cta-target]");
+        ctaLink.hidden = !state.event?.registrationUrl;
+        ctaLink.href = state.event?.registrationUrl || "";
+        ctaLink.textContent = siteEvent ? "Prihláška · " + state.event.title : "";
         state.contacts = result.contacts || [];
         state.audienceStats = {
           total: result.total || 0,
@@ -1189,7 +1198,7 @@
         const scheduleLine = sendNow ? "" : `\nČas: ${localDateTimeLabel(scheduledFor)}`;
         const smsLine = channels.includes("sms") ? `\nOdosielateľ SMS: ${sender}` : "";
         const emailLine = channels.includes("email") ? `\nPredmet emailu (ukážka): ${renderPreviewTemplate(subject)}` : "";
-        const safeEventDate = formatEventDate($("[data-event-date]").value);
+        const safeEventDate = formatEventDate(state.event?.event_date || $("[data-event-date]").value);
         const eventLine = `\nTermín udalosti: ${safeEventDate}`;
         const whatsappLine = channels.includes("whatsapp") && whatsappMode === "template" ? `\nMeta šablóna: ${whatsappTemplateName} (${whatsappTemplateLanguage})\nWhatsApp {{2}}: ${formatWhatsAppTemplateDate()}${whatsappTemplateIncludesTime ? " o 18:00 (čas v šablóne)" : ""}` : "";
         const confirmationBody = channels.length === 1 && usesWhatsAppTemplate() ? "Premenné šablóny sa doplnia menom a dátumom mládeže." : renderPreviewTemplate(message);
@@ -1384,6 +1393,7 @@
         localStorage.setItem("smsTestEmail", email);
         const result = await api({
           action: "send_test_email",
+          groupId: selectedGroupId(),
           email,
           subject,
           message,

@@ -112,3 +112,50 @@ Deno.test("does not duplicate the fixed time in a WhatsApp template", () => {
     ["Alex", "v piatok 16. októbra"],
   );
 });
+
+Deno.test("scheduled group email uses the linked event for its button, body and heading", async () => {
+  const url =
+    "https://www.newlevel.church/akcie/silvestrovsky-vecer/#prihlaska";
+  const title = "Silvestrovský večer";
+  const originalFetch = globalThis.fetch;
+  const previousKey = Deno.env.get("RESEND_API_KEY");
+  const previousFrom = Deno.env.get("EMAIL_FROM");
+  const payloads: { html: string; text: string }[] = [];
+  globalThis.fetch = (_input, options) => {
+    payloads.push(JSON.parse(String((options as RequestInit)?.body)));
+    return Promise.resolve(Response.json({ id: "local-email" }));
+  };
+  Deno.env.set("RESEND_API_KEY", "local-test");
+  Deno.env.set("EMAIL_FROM", "test@example.invalid");
+  const rows = [true, false].map((enabled, index) => ({
+    id: String(index),
+    channel: "email",
+    contact_id: null,
+    recipient: "recipient@example.invalid",
+    body: "Prihláška {{registration_url}}",
+    subject: title,
+    template_parameters: {
+      emailEventTitle: title,
+      emailRegistrationUrl: url,
+      emailCtaEnabled: enabled,
+    },
+  }));
+  const db = {
+    rpc: () => ({ data: rows }),
+    from: () => ({ update: () => ({ eq: () => ({}) }), insert: () => ({}) }),
+  };
+  try {
+    await dispatchDueMessages({ schema: () => db }, 2);
+    assertEquals(payloads.length, 2);
+    assertEquals(payloads[0].html.includes(`href="${url}"`), true);
+    assertEquals(payloads[0].text.includes(url), true);
+    assertEquals(payloads[0].html.includes("New Level Youth"), false);
+    assertEquals(payloads[1].html.includes("Potvrdiť účasť"), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) Deno.env.delete("RESEND_API_KEY");
+    else Deno.env.set("RESEND_API_KEY", previousKey);
+    if (previousFrom === undefined) Deno.env.delete("EMAIL_FROM");
+    else Deno.env.set("EMAIL_FROM", previousFrom);
+  }
+});

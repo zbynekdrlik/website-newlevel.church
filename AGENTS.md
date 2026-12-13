@@ -129,6 +129,10 @@
   `dispatch-message-cron`, `dispatch-message-queue` and the admin page.
   Initial email imports use the atomic `create_message_group` RPC. Apply
   `20261213160000_create_message_group.sql` before updating `admin-sms` and the page.
+- For groups linked to a site event, `admin-sms` matches the database event slug
+  to the homepage catalog's `registrationUrl`. The email queue snapshots the event
+  title and URL for scheduled delivery. Redeploy `admin-sms` when changing those
+  catalog links. Youth recipients keep the Youth registration link.
 - Free-text invitations use `invitation.contacts.address_form`, set per recipient
   in the messaging admin. The shared renderer resolves Slovak `ý/á` endings.
   An unset form keeps the authored wording, except `nie si pokrstený/á`, which

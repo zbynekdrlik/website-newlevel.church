@@ -42,6 +42,7 @@ import { partyEventLocalTimestamp } from "../_shared/party_event_time.ts";
 import { audienceMatches, type AudienceType } from "../_shared/audience.ts";
 
 import {
+  linkedSiteEvent,
   loadGroupContacts,
   parseGroupEmails,
   readGroupRows,
@@ -509,7 +510,8 @@ Deno.serve(async (req) => {
   }
   if (
     groupId &&
-    !["list_audience", "manual_send", "import_group_emails"].includes(action)
+    !["list_audience", "manual_send", "import_group_emails", "send_test_email"]
+      .includes(action)
   ) {
     return json(req, {
       success: false,
@@ -518,17 +520,27 @@ Deno.serve(async (req) => {
   }
   async function messageAudience() {
     if (groupId) {
-      const date = body.eventDate ?? nextFridayDate();
+      const [siteEvent, contacts] = await Promise.all([
+        linkedSiteEvent(admin, groupId),
+        loadGroupContacts(admin, groupId),
+      ]);
+      const date = siteEvent
+        ? bratislavaDate(siteEvent.starts_at)!
+        : body.eventDate ?? nextFridayDate();
       return {
         event: {
           id: null,
           event_date: date,
-          starts_at: partyEventLocalTimestamp(date, "18:00"),
+          starts_at: siteEvent?.starts_at ??
+            partyEventLocalTimestamp(date, "18:00"),
+          ...(siteEvent
+            ? {
+              title: siteEvent.title,
+              registrationUrl: siteEvent.registrationUrl,
+            }
+            : {}),
         },
-        contacts: describeAudience(
-          await loadGroupContacts(admin, groupId),
-          "custom_selection",
-        ),
+        contacts: describeAudience(contacts, "custom_selection"),
       };
     }
     const event = await getOrCreateEvent(admin, body);
@@ -868,11 +880,23 @@ Deno.serve(async (req) => {
         }, 400);
       }
 
+      const siteEvent = groupId ? await linkedSiteEvent(admin, groupId) : null;
+      if (
+        siteEvent && !siteEvent.registrationUrl &&
+        body.emailCtaEnabled !== false
+      ) {
+        return json(req, {
+          success: false,
+          error: "Prepojená akcia nemá zverejnený odkaz na prihlášku.",
+        }, 400);
+      }
       const result = await sendEmail(
         email,
         subject,
         message,
         renderPartyEmailHtml(subject, message, {
+          eventTitle: siteEvent?.title,
+          ctaUrl: siteEvent?.registrationUrl ?? undefined,
           showCta: body.emailCtaEnabled !== false,
           ...(emailImageUrl ? { imageUrl: emailImageUrl } : {}),
         }),
@@ -896,6 +920,16 @@ Deno.serve(async (req) => {
         ? cleanEmailImagePath(body.emailImage)
         : null;
       const emailCtaEnabled = body.emailCtaEnabled !== false;
+      const isSiteEvent = groupId && "registrationUrl" in event;
+      if (
+        channels.includes("email") && isSiteEvent && !event.registrationUrl &&
+        emailCtaEnabled
+      ) {
+        return json(req, {
+          success: false,
+          error: "Prepojená akcia nemá zverejnený odkaz na prihlášku.",
+        }, 400);
+      }
       const whatsappMode = cleanWhatsAppMode(body.whatsappMode);
       const whatsappTemplateName = cleanWhatsAppTemplateName(
         body.whatsappTemplateName,
@@ -909,7 +943,8 @@ Deno.serve(async (req) => {
       );
       const message = cleanText(body.message, 1000);
       const name = cleanText(body.name, 120) ?? "Manual message";
-      const subject = cleanText(body.subject, 180) ?? "New Level Youth";
+      const subject = cleanText(body.subject, 180) ??
+        (isSiteEvent ? event.title : "New Level Youth");
       const sender = normalizeSmsSender(body.sender);
       const scheduledFor = body.sendNow
         ? new Date().toISOString()
@@ -1088,6 +1123,12 @@ Deno.serve(async (req) => {
             template_parameters: {
               ...(emailImagePath ? { emailImagePath } : {}),
               emailCtaEnabled,
+              ...(isSiteEvent
+                ? {
+                  emailEventTitle: event.title,
+                  emailRegistrationUrl: event.registrationUrl,
+                }
+                : {}),
             },
             template_name: null,
             subject: renderContactTemplate(subject, contact, event, queuedAt)

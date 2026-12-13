@@ -5,6 +5,7 @@ export type EmailSendResult =
   | { ok: false; errorCode: string; errorMessage: string };
 
 type PartyEmailOptions = {
+  eventTitle?: string;
   preheader?: string;
   ctaUrl?: string;
   ctaLabel?: string;
@@ -65,7 +66,8 @@ export function renderPartyEmailHtml(
 ) {
   const safeSubject = escapeHtml(subject);
   const preheader = escapeHtml(
-    options.preheader ?? "New Level Youth pozvanka na tento piatok.",
+    options.preheader ?? options.eventTitle ??
+      "New Level Youth pozvanka na tento piatok.",
   );
   const ctaUrl = escapeHtml(
     options.ctaUrl ?? "https://www.newlevel.church/youth/",
@@ -102,7 +104,9 @@ export function renderPartyEmailHtml(
       <tr>
         <td align="center" style="padding:24px 16px;">
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;">
-            <tr><td style="padding:0 0 18px;color:#4b5563;font-size:14px;font-weight:700;">New Level Youth</td></tr>
+            <tr><td style="padding:0 0 18px;color:#4b5563;font-size:14px;font-weight:700;">${
+    escapeHtml(options.eventTitle ?? "New Level Youth")
+  }</td></tr>
             <tr><td style="color:#1f2937;font-size:16px;line-height:1.6;">${
     textToHtml(body)
   }${links}${inlineImage}${ctaButton}</td></tr>

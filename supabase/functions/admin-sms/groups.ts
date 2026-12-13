@@ -1,3 +1,6 @@
+import upcomingEvents from "../../../src/content/homepage/upcoming-events.json" with {
+  type: "json",
+};
 import { normalizeEmail } from "../_shared/contact.ts";
 import { normalizeE164 } from "../_shared/infobip.ts";
 import type { AddressForm } from "../_shared/message_template.ts";
@@ -100,4 +103,26 @@ export async function loadGroupContacts(admin: any, groupId: string) {
         !(phone && blockedPhones.has(phone)),
     };
   });
+}
+
+export async function linkedSiteEvent(admin: any, groupId: string) {
+  const { data, error } = await admin.schema("invitation").from(
+    "message_groups",
+  )
+    .select("site_event:site_events(slug,title,starts_at)").eq("id", groupId)
+    .single();
+  if (error || !data) {
+    throw new Error("Prepojenú akciu skupiny sa nepodarilo načítať.");
+  }
+  if (!data.site_event) return null;
+  const { slug, title, starts_at } = data.site_event;
+  const path = upcomingEvents.events.find((event) => event.slug === slug)
+    ?.registrationUrl;
+  return {
+    title: String(title),
+    starts_at: String(starts_at),
+    registrationUrl: path?.startsWith("/akcie/")
+      ? "https://www.newlevel.church" + path
+      : null,
+  };
 }

@@ -74,12 +74,29 @@ function emailCtaEnabled(value: unknown) {
   return (value as Record<string, unknown>).emailCtaEnabled !== false;
 }
 
+function queuedEmailEvent(value: unknown) {
+  const parameters = value as
+    | Record<string, unknown>
+    | null;
+  const eventTitle = typeof parameters?.emailEventTitle === "string"
+    ? parameters.emailEventTitle
+    : undefined;
+  const eventUrl = typeof parameters?.emailRegistrationUrl === "string" &&
+      parameters.emailRegistrationUrl.startsWith(
+        "https://www.newlevel.church/akcie/",
+      )
+    ? parameters.emailRegistrationUrl
+    : undefined;
+  return { eventTitle, eventUrl };
+}
+
 async function sendQueuedEmail(
   admin: any,
   message: QueueMessage,
   subject: string,
   body: string,
   registrationUrl: string,
+  eventTitle: string | undefined,
   imageUrlCache: EmailImageUrlCache,
 ): Promise<SendResult> {
   const path = emailImagePath(message.template_parameters);
@@ -107,8 +124,10 @@ async function sendQueuedEmail(
     subject,
     body,
     renderPartyEmailHtml(subject, body, {
+      eventTitle,
       ctaUrl: registrationUrl,
-      showCta: emailCtaEnabled(message.template_parameters),
+      showCta: emailCtaEnabled(message.template_parameters) &&
+        Boolean(registrationUrl),
       ...(imageUrl ? { imageUrl } : {}),
     }),
     {
@@ -425,7 +444,12 @@ export async function dispatchDueMessages(
           email: message.channel === "email" ? message.recipient : null,
           phone: message.channel === "sms" ? message.recipient : null,
         };
-    const registrationUrl = buildRegistrationUrl(contact);
+    const emailEvent = queuedEmailEvent(
+      message.channel === "email" ? message.template_parameters : null,
+    );
+    const registrationUrl = emailEvent.eventTitle
+      ? emailEvent.eventUrl ?? ""
+      : buildRegistrationUrl(contact);
     const renderedBody = message.body.replaceAll(
       "{{registration_url}}",
       registrationUrl,
@@ -454,6 +478,7 @@ export async function dispatchDueMessages(
         message.subject ?? "New Level Youth",
         renderedBody,
         registrationUrl,
+        emailEvent.eventTitle,
         emailImageUrlCache,
       );
 
