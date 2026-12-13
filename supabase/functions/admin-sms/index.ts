@@ -655,15 +655,27 @@ Deno.serve(async (req) => {
           error: "Skontroluj názov skupiny a vybranú akciu.",
         }, 400);
       }
-      const { data, error } = await admin.schema("invitation").from(
-        "message_groups",
-      )
-        .insert({
-          name,
-          site_event_id: body.siteEventId ?? null,
-          party_event_id: body.partyEventId ?? null,
-        })
-        .select("id").single();
+      let emails: string[] = [];
+      if (body.emails != null && body.emails !== "") {
+        try {
+          emails = parseGroupEmails(body.emails);
+        } catch (error) {
+          return json(
+            req,
+            { success: false, error: (error as Error).message },
+            400,
+          );
+        }
+      }
+      const { data, error } = await admin.schema("invitation").rpc(
+        "create_message_group",
+        {
+          p_name: name,
+          p_site_event_id: body.siteEventId ?? null,
+          p_party_event_id: body.partyEventId ?? null,
+          p_emails: emails,
+        },
+      );
       if (error?.code === "23505") {
         return json(req, {
           success: false,
@@ -671,7 +683,7 @@ Deno.serve(async (req) => {
         }, 409);
       }
       if (error || !data) throw new Error("Skupinu sa nepodarilo vytvoriť.");
-      return json(req, { success: true, groupId: data.id });
+      return json(req, { success: true, groupId: data, added: emails.length });
     }
 
     if (action === "import_group_emails") {

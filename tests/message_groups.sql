@@ -13,8 +13,14 @@ begin
   values ('group-test','Test',now(),now(),'family') returning id into event;
   insert into invitation.site_event_registrations(event_id,name,party_size,request_id,family_email)
   values (event,'Rodina A',2,gen_random_uuid(),'a@example.test');
-  insert into invitation.message_groups(name,site_event_id)
-  values ('Group test',event) returning id into family_group;
+  family_group := invitation.create_message_group('Group test',event,null,array['manual@example.test']);
+  assert exists (select from invitation.message_group_emails where group_id = family_group and email = 'manual@example.test');
+  begin
+    perform invitation.create_message_group('Invalid group test',null,null,array['']);
+    raise exception 'Expected invalid email to abort group creation';
+  exception when check_violation then null;
+  end;
+  assert not exists (select from invitation.message_groups where name = 'Invalid group test');
   insert into invitation.site_event_registrations(event_id,name,party_size,request_id,family_email)
   values (event,'Rodina B',3,gen_random_uuid(),'b@example.test');
   insert into invitation.message_group_emails(group_id,email)

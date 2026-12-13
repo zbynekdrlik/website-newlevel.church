@@ -127,6 +127,8 @@
   on the queue row and recheck channel eligibility. Apply
   `20261213120000_message_groups.sql` before deploying `admin-sms`,
   `dispatch-message-cron`, `dispatch-message-queue` and the admin page.
+  Initial email imports use the atomic `create_message_group` RPC. Apply
+  `20261213160000_create_message_group.sql` before updating `admin-sms` and the page.
 - Free-text invitations use `invitation.contacts.address_form`, set per recipient
   in the messaging admin. The shared renderer resolves Slovak `ý/á` endings.
   An unset form keeps the authored wording, except `nie si pokrstený/á`, which

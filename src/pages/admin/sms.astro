@@ -67,6 +67,7 @@
       .concept-toolbar { display: grid; grid-template-columns: minmax(240px, 1fr) auto auto auto; gap: 10px; align-items: end; margin-top: 14px; }
       button:disabled { cursor: not-allowed; opacity: .45; }
       .primary { border-color: #38bdf8; background: #0c4a6e; }
+      [data-toggle-group] { align-self: end; justify-self: start; }
       .group-tools { margin-top: 12px; }
       .group-tools summary { width: fit-content; cursor: pointer; }
       .group-tools form { display: grid; gap: 10px; margin: 12px 0; }
@@ -152,21 +153,24 @@
               <option value="registered_for_event">Prihláseným na tento dátum</option>
               <option value="previously_registered_not_registered">Boli už prihlásení, ale nie na tento dátum</option>
               <option value="all_with_phone">Všetkým s kontaktom</option>
-              <optgroup label="Skupiny" data-group-options></optgroup>
+              <optgroup label="Skupiny" data-group-options hidden></optgroup>
             </select>
           </label>
+          <button type="button" class="primary" data-toggle-group aria-expanded="false" aria-controls="new-group">Vytvoriť novú skupinu</button>
         </div>
-        <details class="group-tools">
-          <summary>Vytvoriť skupinu</summary>
+        <div class="group-tools" id="new-group" hidden>
           <form data-group-form>
             <div class="grid">
               <label>Názov skupiny<input name="name" required maxlength="100" /></label>
               <label>Prepojiť s akciou<select data-group-event><option value="">Bez prepojenia</option></select></label>
             </div>
             <p class="hint">Pri prepojení sa v skupine zobrazia existujúce aj nové prihlášky na danú akciu.</p>
+            <label>Emailové adresy (voliteľné)<textarea data-import-text rows="3" placeholder="jana@example.sk, peter@example.sk"></textarea></label>
+            <p class="hint">Vlož najviac 2 000 adries oddelených čiarkou, bodkočiarkou alebo novým riadkom. Zoznam môžeš načítať aj z jednostĺpcového súboru.</p>
+            <label>Načítať emaily z CSV alebo TXT<input data-import-file type="file" accept=".csv,.txt,text/csv,text/plain" /></label>
             <button type="submit">Vytvoriť skupinu</button>
           </form>
-        </details>
+        </div>
         <div data-group-tools hidden>
           <p class="hint" data-group-link></p>
           <details class="group-tools">
@@ -826,6 +830,7 @@
         const { groups, siteEvents, partyEvents } = await api({ action: "list_groups" });
         state.groups = groups;
         const options = $("[data-group-options]");
+        options.hidden = groups.length === 0;
         options.replaceChildren(...groups.sort((a, b) => a.name.localeCompare(b.name, "sk"))
           .map((group) => new Option(group.name, "group:" + group.id)));
         if (selectId) $("[data-audience]").value = "group:" + selectId;
@@ -837,22 +842,29 @@
           ...events.map((e) => new Option(e.title + " · " + e.date.split("-").reverse().join("."), e.value)));
       }
 
+      function toggleGroupForm(open) {
+        $("#new-group").hidden = !open;
+        $("[data-toggle-group]").setAttribute("aria-expanded", String(open));
+        if (open) $("[data-group-form] [name=name]").focus();
+      }
+
       async function createGroup(form) {
         const name = form.elements.name.value.trim();
         const [type, id] = $("[data-group-event]").value.split(":");
-        const result = await api({ action: "create_group", name,
+        const result = await api({ action: "create_group", name, emails: form.querySelector("[data-import-text]").value.trim(),
           siteEventId: type === "site" ? id : null, partyEventId: type === "party" ? id : null });
         form.reset();
-        form.closest("details").open = false;
+        toggleGroupForm(false);
+        $("[data-audience]").focus();
         await loadGroups(result.groupId);
         await loadAudience();
-        $("[data-group-status]").textContent = `Skupina „${name}“ je vytvorená.`;
+        $("[data-group-status]").textContent = `Skupina „${name}“ je vytvorená.${result.added ? ` Počet importovaných emailov: ${result.added}.` : ""}`;
       }
 
       async function importEmails(form) {
         const groupId = selectedGroupId();
         if (!groupId) throw new Error("Vyber skupinu.");
-        const { added } = await api({ action: "import_group_emails", groupId, emails: $("[data-import-text]").value });
+        const { added } = await api({ action: "import_group_emails", groupId, emails: form.querySelector("[data-import-text]").value });
         if (selectedGroupId() !== groupId) return;
         form.reset();
         await loadAudience();
@@ -1443,6 +1455,7 @@
       }
 
       function bind() {
+        $("[data-toggle-group]").addEventListener("click", () => toggleGroupForm($("#new-group").hidden));
         for (const [selector, save] of [["[data-group-form]", createGroup], ["[data-import-form]", importEmails]]) {
           $(selector).addEventListener("submit", async (event) => {
             event.preventDefault();
@@ -1454,15 +1467,24 @@
             finally { button.disabled = false; }
           });
         }
-        $("[data-import-file]").addEventListener("change", async (event) => {
-          const file = event.target.files[0];
-          if (!file) return;
-          try {
-            const groupId = selectedGroupId();
-            if (file.size > 300000) throw new Error("Súbor môže mať najviac 300 kB.");
-            const text = await file.text();
-            if (groupId === selectedGroupId() && event.target.files[0] === file) $("[data-import-text]").value = text;
-          } catch (error) { showError(error); }
+        document.querySelectorAll("[data-import-file]").forEach((input) => {
+          input.addEventListener("change", async () => {
+            const file = input.files[0];
+            if (!file) return;
+            const form = input.form;
+            const submit = form.querySelector("button[type=submit]");
+            submit.disabled = true;
+            try {
+              if (file.size > 300000) throw new Error("Súbor môže mať najviac 300 kB.");
+              const text = await file.text();
+              if (input.files[0] === file) form.querySelector("[data-import-text]").value = text;
+            } catch (error) {
+              input.value = "";
+              showError(error);
+            } finally {
+              if (!input.files[0] || input.files[0] === file) submit.disabled = false;
+            }
+          });
         });
         $("[data-save-key]").addEventListener("click", () => saveKey().catch(showError));
         $("[data-clear-key]").addEventListener("click", clearKey);
