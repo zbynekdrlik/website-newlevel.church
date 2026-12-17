@@ -127,7 +127,13 @@ Deno.test("scheduled group email uses the linked event for its button, body and 
   };
   Deno.env.set("RESEND_API_KEY", "local-test");
   Deno.env.set("EMAIL_FROM", "test@example.invalid");
-  const rows = [true, false].map((enabled, index) => ({
+  const customUrl = "https://example.org/prihlaska?zdroj=email#formular";
+  const buttons = [
+    { emailCtaEnabled: true },
+    { emailCtaEnabled: false, emailCtaUrl: customUrl },
+    { emailCtaEnabled: true, emailCtaUrl: customUrl },
+  ];
+  const rows = buttons.map((button, index) => ({
     id: String(index),
     channel: "email",
     contact_id: null,
@@ -137,7 +143,7 @@ Deno.test("scheduled group email uses the linked event for its button, body and 
     template_parameters: {
       emailEventTitle: title,
       emailRegistrationUrl: url,
-      emailCtaEnabled: enabled,
+      ...button,
     },
   }));
   const db = {
@@ -145,12 +151,14 @@ Deno.test("scheduled group email uses the linked event for its button, body and 
     from: () => ({ update: () => ({ eq: () => ({}) }), insert: () => ({}) }),
   };
   try {
-    await dispatchDueMessages({ schema: () => db }, 2);
-    assertEquals(payloads.length, 2);
+    await dispatchDueMessages({ schema: () => db }, rows.length);
+    assertEquals(payloads.length, rows.length);
     assertEquals(payloads[0].html.includes(`href="${url}"`), true);
     assertEquals(payloads[0].text.includes(url), true);
     assertEquals(payloads[0].html.includes("New Level Youth"), false);
     assertEquals(payloads[1].html.includes("Potvrdiť účasť"), false);
+    assertEquals(payloads[2].html.includes(`href="${customUrl}"`), true);
+    assertEquals(payloads[2].text.includes(url), true);
   } finally {
     globalThis.fetch = originalFetch;
     if (previousKey === undefined) Deno.env.delete("RESEND_API_KEY");

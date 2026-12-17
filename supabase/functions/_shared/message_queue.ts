@@ -5,7 +5,10 @@ import {
   sendEmail,
 } from "./email.ts";
 import { sendInfobipSms } from "./infobip.ts";
-import { buildRegistrationUrl } from "./registration_url.ts";
+import {
+  buildRegistrationUrl,
+  normalizeEmailCtaUrl,
+} from "./registration_url.ts";
 import {
   formatEventDateWithoutTime,
   whatsappTemplateHasFixedTime,
@@ -87,7 +90,11 @@ function queuedEmailEvent(value: unknown) {
       )
     ? parameters.emailRegistrationUrl
     : undefined;
-  return { eventTitle, eventUrl };
+  return {
+    eventTitle,
+    eventUrl,
+    ctaUrl: normalizeEmailCtaUrl(parameters?.emailCtaUrl),
+  };
 }
 
 async function sendQueuedEmail(
@@ -95,7 +102,7 @@ async function sendQueuedEmail(
   message: QueueMessage,
   subject: string,
   body: string,
-  registrationUrl: string,
+  ctaUrl: string,
   eventTitle: string | undefined,
   imageUrlCache: EmailImageUrlCache,
 ): Promise<SendResult> {
@@ -125,9 +132,9 @@ async function sendQueuedEmail(
     body,
     renderPartyEmailHtml(subject, body, {
       eventTitle,
-      ctaUrl: registrationUrl,
+      ctaUrl,
       showCta: emailCtaEnabled(message.template_parameters) &&
-        Boolean(registrationUrl),
+        Boolean(ctaUrl),
       ...(imageUrl ? { imageUrl } : {}),
     }),
     {
@@ -477,7 +484,7 @@ export async function dispatchDueMessages(
         message,
         message.subject ?? "New Level Youth",
         renderedBody,
-        registrationUrl,
+        emailEvent.ctaUrl ?? registrationUrl,
         emailEvent.eventTitle,
         emailImageUrlCache,
       );

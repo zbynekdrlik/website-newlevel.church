@@ -38,6 +38,10 @@ import {
   renderContactTemplate,
   whatsappTemplateHasFixedTime,
 } from "../_shared/message_template.ts";
+import {
+  normalizeEmailCtaUrl,
+  REGISTRATION_URL,
+} from "../_shared/registration_url.ts";
 import { partyEventLocalTimestamp } from "../_shared/party_event_time.ts";
 import { audienceMatches, type AudienceType } from "../_shared/audience.ts";
 
@@ -79,6 +83,7 @@ type AdminSmsBody = {
   whatsappTemplateLanguage?: string;
   whatsappTemplateIncludesTime?: boolean;
   emailCtaEnabled?: boolean;
+  emailCtaUrl?: string;
   emailImage?: unknown;
   imageBase64?: string;
   fileName?: string;
@@ -504,6 +509,23 @@ Deno.serve(async (req) => {
   const body = parsed.data as AdminSmsBody;
   const action = body.action ?? "config";
 
+  const usesEmailCta = body.emailCtaEnabled !== false &&
+    (action === "send_test_email" ||
+      (action === "manual_send" &&
+        cleanChannels(body.channels).includes("email")));
+  const emailCtaUrl = usesEmailCta
+    ? normalizeEmailCtaUrl(body.emailCtaUrl)
+    : null;
+  if (
+    usesEmailCta && body.emailCtaUrl != null && body.emailCtaUrl !== "" &&
+    !emailCtaUrl
+  ) {
+    return json(req, {
+      success: false,
+      error: "Zadaj platný odkaz začínajúci https:// alebo http://.",
+    }, 400);
+  }
+
   const groupId = cleanUuid(body.groupId);
   if (body.groupId != null && !groupId) {
     return json(req, { success: false, error: "Neplatná skupina." }, 400);
@@ -882,7 +904,7 @@ Deno.serve(async (req) => {
 
       const siteEvent = groupId ? await linkedSiteEvent(admin, groupId) : null;
       if (
-        siteEvent && !siteEvent.registrationUrl &&
+        siteEvent && !siteEvent.registrationUrl && !emailCtaUrl &&
         body.emailCtaEnabled !== false
       ) {
         return json(req, {
@@ -896,7 +918,7 @@ Deno.serve(async (req) => {
         message,
         renderPartyEmailHtml(subject, message, {
           eventTitle: siteEvent?.title,
-          ctaUrl: siteEvent?.registrationUrl ?? undefined,
+          ctaUrl: emailCtaUrl ?? siteEvent?.registrationUrl ?? REGISTRATION_URL,
           showCta: body.emailCtaEnabled !== false,
           ...(emailImageUrl ? { imageUrl: emailImageUrl } : {}),
         }),
@@ -923,7 +945,7 @@ Deno.serve(async (req) => {
       const isSiteEvent = groupId && "registrationUrl" in event;
       if (
         channels.includes("email") && isSiteEvent && !event.registrationUrl &&
-        emailCtaEnabled
+        emailCtaEnabled && !emailCtaUrl
       ) {
         return json(req, {
           success: false,
@@ -1123,6 +1145,7 @@ Deno.serve(async (req) => {
             template_parameters: {
               ...(emailImagePath ? { emailImagePath } : {}),
               emailCtaEnabled,
+              ...(emailCtaUrl ? { emailCtaUrl } : {}),
               ...(isSiteEvent
                 ? {
                   emailEventTitle: event.title,

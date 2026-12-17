@@ -151,7 +151,9 @@
   expiry before fetching and sends `Cache-Control: private, no-store`.
   WhatsApp image headers continue to use one-hour signed URLs. The optional `Potvrdiť účasť` button is controlled
   by the admin and stored in `template_parameters.emailCtaEnabled`; legacy rows
-  keep the button enabled.
+  keep the button enabled. An optional HTTP(S) override in
+  `template_parameters.emailCtaUrl` changes only the button destination.
+  The message body still resolves `{{registration_url}}` for its event.
 - Shared provider dispatch lives in
   `supabase/functions/_shared/message_queue.ts` and is imported by the admin,
   cron, and authenticated queue dispatcher functions.

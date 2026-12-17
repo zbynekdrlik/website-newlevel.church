@@ -263,7 +263,10 @@
           <p class="hint">Ukážka predmetu: <strong data-email-subject-preview></strong></p>
           <div class="channel-settings">
             <label class="inline-check"><input data-email-cta type="checkbox" checked />Zobraziť tlačidlo „Potvrdiť účasť“ v emaili</label>
-            <a data-email-cta-target class="hint" hidden target="_blank" rel="noopener"></a>
+            <div data-email-cta-settings>
+              <label>Odkaz tlačidla<input data-email-cta-url type="url" aria-describedby="email-cta-hint" /></label>
+              <p class="hint" id="email-cta-hint"><span data-email-cta-hint></span> <a data-email-cta-target hidden target="_blank" rel="noopener">Otvoriť odkaz</a></p>
+            </div>
           </div>
           <div class="test-grid">
             <label>Testovací email<input data-test-email type="email" placeholder="vas@email.sk" /></label>
@@ -300,6 +303,7 @@
 
     <script>
       import { renderContactTemplate } from "../../../supabase/functions/_shared/message_template";
+      import { normalizeEmailCtaUrl, REGISTRATION_URL } from "../../../supabase/functions/_shared/registration_url";
 
       const DEFAULT_SUPABASE_URL = "https://kbpuhcuiljbwgxgiauku.supabase.co";
       const CONCEPTS_STORAGE_KEY = "messageConceptsV1";
@@ -522,6 +526,7 @@
           sender: $("[data-sender]").value.trim(),
           subject,
           emailCtaEnabled: $("[data-email-cta]").checked,
+          emailCtaUrl: $("[data-email-cta-url]").value.trim(),
           message,
           whatsappMode: $("[data-whatsapp-mode]").value,
           whatsappTemplateName: $("[data-whatsapp-template-name]").value.trim(),
@@ -547,6 +552,7 @@
         $("[data-sender]").value = typeof concept.sender === "string" ? concept.sender : "NewLevel";
         $("[data-email-subject]").value = typeof concept.subject === "string" ? concept.subject : "";
         $("[data-email-cta]").checked = concept.emailCtaEnabled !== false;
+        $("[data-email-cta-url]").value = typeof concept.emailCtaUrl === "string" ? concept.emailCtaUrl : "";
         $("[data-message]").value = typeof concept.message === "string" ? concept.message : "";
         $("[data-whatsapp-mode]").value = concept.whatsappMode === "text" ? "text" : "template";
         $("[data-whatsapp-template-name]").value = typeof concept.whatsappTemplateName === "string" ? concept.whatsappTemplateName : "youth_invitation";
@@ -901,10 +907,7 @@
         $("[data-event-date]").parentElement.hidden = Boolean(siteEvent);
         const subject = $("[data-email-subject]");
         if (siteEvent && subject.value === "Pozvánka na New Level Youth") subject.value = "{{event_name}}";
-        const ctaLink = $("[data-email-cta-target]");
-        ctaLink.hidden = !state.event?.registrationUrl;
-        ctaLink.href = state.event?.registrationUrl || "";
-        ctaLink.textContent = siteEvent ? "Prihláška · " + state.event.title : "";
+        updateEmailCtaSettings();
         state.contacts = result.contacts || [];
         state.audienceStats = {
           total: result.total || 0,
@@ -1159,6 +1162,31 @@
         $("[data-email-subject-preview]").textContent = renderPreviewTemplate($("[data-email-subject]").value.trim());
       }
 
+      function updateEmailCtaSettings() {
+        const input = $("[data-email-cta-url]");
+        const link = $("[data-email-cta-target]");
+        const defaultUrl = state.event && "registrationUrl" in state.event ? state.event.registrationUrl : REGISTRATION_URL;
+        const raw = input.value.trim();
+        const url = raw ? normalizeEmailCtaUrl(raw) : defaultUrl;
+        $("[data-email-cta-settings]").hidden = !$("[data-email-cta]").checked;
+        $("[data-email-cta-hint]").textContent = defaultUrl
+          ? "Ak pole necháš prázdne, použije sa odkaz na prihlášku vybranej akcie."
+          : "Táto akcia nemá predvolený odkaz. Zadaj vlastný odkaz alebo vypni tlačidlo.";
+        input.required = !defaultUrl;
+        input.placeholder = defaultUrl || "Zadaj odkaz na prihlášku";
+        input.setCustomValidity(raw && !url ? "Zadaj platný odkaz začínajúci https:// alebo http://." : "");
+        link.hidden = !url;
+        if (url) link.href = url;
+        else link.removeAttribute("href");
+      }
+
+      function selectedEmailCtaUrl() {
+        if (!$("[data-email-cta]").checked) return null;
+        const input = $("[data-email-cta-url]");
+        if (!input.reportValidity()) throw new Error(input.validationMessage);
+        return input.value.trim() || null;
+      }
+
       async function manualSend(sendNow) {
         if (state.emailImageUploadInProgress) {
           throw new Error("Počkaj, kým sa fotografia nahrá.");
@@ -1182,6 +1210,7 @@
         if (!$("[data-event-date]").value) throw new Error("Vyber dátum mládeže.");
         if (channels.includes("sms") && !/^[A-Za-z0-9]{1,11}$/.test(sender)) throw new Error("Meno odosielateľa pre SMS musí mať 1-11 písmen alebo čísiel bez medzier.");
         if (channels.includes("email") && !subject) throw new Error("Doplň predmet emailu.");
+        const emailCtaUrl = channels.includes("email") ? selectedEmailCtaUrl() : null;
         const needsFreeText = channels.some((channel) => channel !== "whatsapp") || (channels.includes("whatsapp") && whatsappMode === "text");
         if (needsFreeText && !message.trim()) throw new Error("Napíš text správy.");
         if (channels.includes("whatsapp") && whatsappMode === "template" && !/^[a-z0-9_]{1,512}$/.test(whatsappTemplateName)) throw new Error("Názov WhatsApp šablóny môže obsahovať iba malé písmená, čísla a podčiarkovníky.");
@@ -1216,6 +1245,7 @@
           whatsappTemplateLanguage,
           whatsappTemplateIncludesTime,
           emailCtaEnabled: $("[data-email-cta]").checked,
+          emailCtaUrl,
           eventDate: $("[data-event-date]").value,
           audienceType: audience,
           groupId,
@@ -1389,6 +1419,7 @@
         if (!isValidEmail(email)) throw new Error("Zadaj platný testovací email.");
         if (!subject) throw new Error("Doplň predmet emailu.");
         if (!message || message === "Ukážka sa zobrazí po napísaní správy.") throw new Error("Napíš text emailu.");
+        const emailCtaUrl = selectedEmailCtaUrl();
         if (!confirm(`Poslať testovací email na ${email}?`)) return;
         localStorage.setItem("smsTestEmail", email);
         const result = await api({
@@ -1398,6 +1429,7 @@
           subject,
           message,
           emailCtaEnabled: $("[data-email-cta]").checked,
+          emailCtaUrl,
           emailImage: state.emailImage ? { path: state.emailImage.path } : null,
         });
         const providerLine = result.providerMessageId ? ` Resend ID: ${result.providerMessageId}` : "";
@@ -1413,6 +1445,7 @@
       }
 
       function updateChannelSettings() {
+        updateEmailCtaSettings();
         const channels = selectedChannels();
         $("[data-sms-settings]").hidden = !channels.includes("sms");
         $("[data-whatsapp-settings]").hidden = !channels.includes("whatsapp");
@@ -1525,7 +1558,11 @@
           saveConfig();
           updateEmailSubjectPreview();
         });
-        $("[data-email-cta]").addEventListener("change", saveConfig);
+        $("[data-email-cta]").addEventListener("change", () => {
+          updateEmailCtaSettings();
+          saveConfig();
+        });
+        $("[data-email-cta-url]").addEventListener("input", updateEmailCtaSettings);
         document.querySelectorAll("[data-channel]").forEach((input) => {
           input.addEventListener("change", () => {
             saveConfig();
