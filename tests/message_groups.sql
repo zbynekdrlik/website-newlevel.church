@@ -22,11 +22,18 @@ begin
   end;
   assert not exists (select from invitation.message_groups where name = 'Invalid group test');
   insert into invitation.site_event_registrations(event_id,name,party_size,request_id,family_email)
-  values (event,'Rodina B',3,gen_random_uuid(),'b@example.test');
+  values (event,'Rodina B',3,gen_random_uuid(),'b@example.test'),
+    (event,'Rodina C',1,gen_random_uuid(),'b@example.test');
   insert into invitation.message_group_emails(group_id,email)
   values (family_group,'a@example.test'),(family_group,'manual@example.test'),(family_group,'manual@example.test')
   on conflict (group_id,email) do nothing;
   assert (select count(*) = 3 from invitation.message_group_members where group_id = family_group);
+  assert (select array_agg(email order by email) = array['a@example.test','b@example.test']
+    from invitation.message_group_members where group_id = family_group and is_registered);
+  -- The imported address remains in the group after its registration is removed.
+  delete from invitation.site_event_registrations where event_id = event and family_email = 'a@example.test';
+  assert exists (select from invitation.message_group_members where group_id = family_group
+    and email = 'a@example.test' and not is_registered);
   assert not exists (select from invitation.contacts where email = 'manual@example.test');
 
   select public.upsert_party_registration('2099-01-02','Youth test','youth-group@example.test',
@@ -35,7 +42,7 @@ begin
   select 'Youth group test',event_id from invitation.party_registrations where id = signup
   returning id into youth_group;
   assert exists (select from invitation.message_group_members where group_id = youth_group
-    and email = 'youth-group@example.test' and phone = '+421900000000');
+    and email = 'youth-group@example.test' and phone = '+421900000000' and is_registered);
   delete from invitation.party_registrations where id = signup;
   assert not exists (select from invitation.message_group_members where group_id = youth_group);
 

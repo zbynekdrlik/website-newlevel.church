@@ -38,6 +38,7 @@
       details.panel > summary { cursor: pointer; padding: 16px 18px; color: #d7d9df; font-size: 14px; font-weight: 800; }
       .access-content { padding: 0 18px 18px; }
       .actions { margin-top: 14px; flex-wrap: wrap; }
+      .recipient-search { width: min(100%, 22rem); margin-top: 14px; }
       .badge { min-width: 96px; padding: 8px 10px; border-radius: 999px; background: #3f2d06; color: #facc15; text-align: center; font-size: 12px; font-weight: 900; }
       .badge.is-live { background: #063b2f; color: #34d399; }
       .table-wrap { max-height: 360px; overflow: auto; margin-top: 14px; border: 1px solid #252a33; border-radius: 6px; }
@@ -143,7 +144,7 @@
       <section class="panel">
         <div class="section-head">
           <h2>1. Vyber príjemcov</h2>
-          <span data-counts>0 vybraných</span>
+          <span data-counts aria-live="polite">0 vybraných</span>
         </div>
         <div class="grid">
           <label>Dátum mládeže<input data-event-date type="date" /></label>
@@ -185,7 +186,12 @@
         </div>
         <p class="hint" data-group-status role="status"></p>
         <p class="date-summary" data-event-date-summary></p>
+        <label class="recipient-search">Vyhľadať príjemcu
+          <input type="search" data-contact-search placeholder="Meno, e-mail alebo telefónne číslo" autocomplete="off" aria-controls="recipient-list" />
+        </label>
         <div class="actions">
+          <button type="button" class="primary" data-select-registered-emails hidden
+            title="Nahradí aktuálny výber adresami z prihlášok a nastaví kanál Email.">Vybrať e-maily prihlásených</button>
           <button type="button" data-select-filtered>Vybrať všetkých</button>
           <button type="button" data-deselect>Zrušiť výber</button>
           <button type="button" data-load-audience>Obnoviť zoznam</button>
@@ -196,7 +202,7 @@
             <thead>
               <tr><th></th><th>Meno</th><th>Rod oslovenia</th><th>Telefón</th><th>Email</th><th>Stav</th></tr>
             </thead>
-            <tbody data-contacts></tbody>
+            <tbody id="recipient-list" data-contacts></tbody>
           </table>
         </div>
       </section>
@@ -658,9 +664,33 @@
         return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || "").trim());
       }
 
-      function updateCounts() {
-        const visible = state.contacts.filter((contact) => contact.matches);
-        $("[data-counts]").textContent = `${state.selected.size} vybraných / ${visible.length} v zozname`;
+      function searchText(value) {
+        return value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").trim();
+      }
+
+      function visibleContacts() {
+        const query = searchText($("[data-contact-search]").value);
+        const audience = state.contacts.filter((contact) => contact.matches);
+        if (!query) return audience;
+        const words = query.split(/\s+/);
+        const digits = /^[+\d\s()./-]+$/.test(query) ? query.replace(/\D/g, "").replace(/^00(?=\d)/, "") : "";
+        return audience.filter((contact) => {
+          const text = searchText(`${contact.name || ""} ${contact.email || ""}`);
+          if (words.every((word) => text.includes(word))) return true;
+          if (!digits) return false;
+          return [contact.phone, contact.normalizedPhone].some((phone) => {
+            const number = (phone || "").replace(/\D/g, "").replace(/^00/, "");
+            const international = number.replace(/^0(\d{9})$/, "421$1");
+            const local = international.replace(/^421(\d{9})$/, "0$1");
+            return international.includes(digits) || local.includes(digits);
+          });
+        });
+      }
+
+      function updateCounts(visibleCount) {
+        $("[data-counts]").textContent = $("[data-contact-search]").value.trim()
+          ? `Vybraných spolu: ${state.selected.size} · Nájdené kontakty: ${visibleCount}`
+          : `${state.selected.size} vybraných / ${visibleCount} v zozname`;
         updateSegmentPreview();
       }
 
@@ -703,16 +733,45 @@
         });
       }
 
+      function registeredEmailIds(contacts) {
+        const ids = new Set();
+        const emails = new Set();
+        for (const contact of contacts) {
+          if (!contact.registeredForSelected || !contact.emailEligible) continue;
+          const email = contact.email.trim().toLowerCase();
+          if (emails.has(email)) continue;
+          emails.add(email);
+          ids.add(contact.id);
+        }
+        return ids;
+      }
+
       function renderContacts() {
         const tbody = $("[data-contacts]");
-        tbody.innerHTML = "";
-        const visibleContacts = state.contacts.filter((contact) => contact.matches);
-        if (!visibleContacts.length) {
-          const row = document.createElement("tr");
-          row.innerHTML = `<td colspan="6" class="hint">V tomto zozname zatiaľ nie sú žiadne kontakty.</td>`;
-          tbody.append(row);
+        const rows = document.createDocumentFragment();
+        const contacts = visibleContacts();
+        const searching = Boolean($("[data-contact-search]").value.trim());
+        $("[data-select-filtered]").textContent = searching ? "Vybrať nájdených" : "Vybrať všetkých";
+        $("[data-select-filtered]").disabled = !contacts.some(isContactSendable);
+        $("[data-deselect]").textContent = searching ? "Zrušiť celý výber" : "Zrušiť výber";
+        const registeredEmailsButton = $("[data-select-registered-emails]");
+        if (!registeredEmailsButton.hidden) {
+          const count = registeredEmailIds(contacts).size;
+          registeredEmailsButton.textContent = `Vybrať e-maily prihlásených (${count})`;
+          registeredEmailsButton.disabled = count === 0;
         }
-        for (const contact of visibleContacts) {
+        for (const contact of state.contacts) {
+          if (state.selected.has(contact.id) && !isContactSendable(contact)) state.selected.delete(contact.id);
+        }
+        if (!contacts.length) {
+          const row = document.createElement("tr");
+          const cell = row.insertCell();
+          cell.colSpan = 6;
+          cell.className = "hint";
+          cell.textContent = searching ? "Vyhľadávaniu nezodpovedá žiadny kontakt." : "V tomto zozname zatiaľ nie sú žiadne kontakty.";
+          rows.append(row);
+        }
+        for (const contact of contacts) {
           const row = document.createElement("tr");
           const sendable = isContactSendable(contact);
           if (!sendable) row.classList.add("is-muted");
@@ -738,15 +797,15 @@
           row.insertCell().textContent = contactStatus(contact);
           checkbox.checked = state.selected.has(contact.id);
           checkbox.disabled = !sendable;
-          if (!sendable) state.selected.delete(contact.id);
           checkbox.addEventListener("change", () => {
             if (checkbox.checked) state.selected.add(contact.id);
             else state.selected.delete(contact.id);
-            updateCounts();
+            updateCounts(contacts.length);
           });
-          tbody.append(row);
+          rows.append(row);
         }
-        updateCounts();
+        tbody.replaceChildren(rows);
+        updateCounts(contacts.length);
       }
 
       async function saveAddressForm(contact, select) {
@@ -853,6 +912,8 @@
         const request = ++state.audienceRequest;
         const groupId = selectedGroupId();
         const group = state.groups.find((item) => item.id === groupId);
+        const registeredEmailsButton = $("[data-select-registered-emails]");
+        registeredEmailsButton.hidden = true;
         $("[data-group-tools]").hidden = !group;
         if (group && state.editingCampaignId) {
           state.editingCampaignId = null;
@@ -880,6 +941,7 @@
         if (siteEvent && subject.value === "Pozvánka na New Level Youth") subject.value = "{{event_name}}";
         updateEmailCtaSettings();
         state.contacts = result.contacts || [];
+        registeredEmailsButton.hidden = !(group?.site_event_id || group?.party_event_id);
         state.audienceStats = {
           total: result.total || 0,
           totalRegistrations: result.totalRegistrations || 0,
@@ -1515,9 +1577,19 @@
           if (editButton) editCampaign(editButton.dataset.editCampaign).catch(showError);
           if (cancelButton) cancelCampaign(cancelButton.dataset.cancelCampaign).catch(showError);
         });
+        $("[data-contact-search]").addEventListener("input", renderContacts);
+        $("[data-select-registered-emails]").addEventListener("click", () => {
+          state.selected = registeredEmailIds(visibleContacts());
+          document.querySelectorAll("[data-channel]").forEach((input) => {
+            input.checked = input.value === "email";
+          });
+          saveConfig();
+          updateChannelSettings();
+          renderContacts();
+        });
         $("[data-select-filtered]").addEventListener("click", () => {
-          for (const contact of state.contacts) {
-            if (contact.matches && isContactSendable(contact)) state.selected.add(contact.id);
+          for (const contact of visibleContacts()) {
+            if (isContactSendable(contact)) state.selected.add(contact.id);
           }
           renderContacts();
         });

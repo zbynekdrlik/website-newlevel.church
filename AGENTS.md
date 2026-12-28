@@ -1,5 +1,9 @@
 # New Level Church website
 
+## Website handover
+
+- The maintainer edits the site by giving Codex or Claude instructions in the repository. Follow this workflow in handover material. The Slovak volunteer guide is in `docs/manual-spravcu-webu.md`.
+
 ## Product and stack
 
 - Static Astro 5 site deployed to Cloudflare Pages as `newlevel-church`.
@@ -132,6 +136,10 @@
   `dispatch-message-cron`, `dispatch-message-queue` and the admin page.
   Initial email imports use the atomic `create_message_group` RPC. Apply
   `20261213160000_create_message_group.sql` before updating `admin-sms` and the page.
+  The registered-email selection uses `message_group_members.is_registered`
+  from the linked event. An address present in both registrations and imports
+  counts as registered. Apply `20261228120000_message_group_registration_source.sql`
+  before deploying `admin-sms` and then the admin page.
 - For groups linked to a site event, `admin-sms` matches the database event slug
   to the homepage catalog's `registrationUrl`. The email queue snapshots the event
   title and URL for scheduled delivery. Redeploy `admin-sms` when changing those
@@ -157,6 +165,9 @@
   keep the button enabled. An optional HTTP(S) override in
   `template_parameters.emailCtaUrl` changes only the button destination.
   The message body still resolves `{{registration_url}}` for its event.
+  Deploy `dispatch-message-cron`, `dispatch-message-queue` and then `admin-sms`
+  before releasing editor changes that add email button options. Older functions
+  silently ignore the custom URL and use the default registration link.
 - Shared provider dispatch lives in
   `supabase/functions/_shared/message_queue.ts` and is imported by the admin,
   cron, and authenticated queue dispatcher functions.

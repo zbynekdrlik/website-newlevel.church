@@ -108,6 +108,7 @@ type ContactRow = {
   email_enabled: boolean;
   created_at?: string;
   preferenceId?: string | null;
+  registeredForSelected?: boolean;
 };
 
 type RegistrationRow = {
@@ -447,8 +448,9 @@ function describeAudience(
     (contact: ContactRow): AudienceContact => {
       const normalizedPhone = normalizeE164(contact.phone);
       const smsEligibility = smsRecipientEligibility(normalizedPhone);
-      const registeredForSelected = selectedEvent.has(contact.id);
-      const everRegistered = ever.has(contact.id);
+      const registeredForSelected = contact.registeredForSelected ??
+        selectedEvent.has(contact.id);
+      const everRegistered = registeredForSelected || ever.has(contact.id);
       const previouslyRegisteredNotSelected = everRegistered &&
         !registeredForSelected;
       const matches = audienceMatches(audienceType, {

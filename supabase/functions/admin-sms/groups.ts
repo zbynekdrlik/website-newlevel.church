@@ -50,12 +50,13 @@ export async function readGroupRows<T extends { id: string }>(
 type Member = {
   id: string;
   contact_id: string | null;
+  registeredForSelected: boolean;
   name: string | null;
   email: string | null;
   phone: string | null;
 };
 
-type Preference = Omit<Member, "contact_id"> & {
+type Preference = Pick<Member, "id" | "name" | "email" | "phone"> & {
   active: boolean;
   sms_enabled: boolean;
   email_enabled: boolean;
@@ -67,7 +68,10 @@ export async function loadGroupContacts(admin: any, groupId: string) {
   const [members, contacts] = await Promise.all([
     readGroupRows<Member>(() =>
       db.from("message_group_members")
-        .select("id,contact_id,name,email,phone").eq("group_id", groupId)
+        .select(
+          "id,contact_id,name,email,phone,registeredForSelected:is_registered",
+        )
+        .eq("group_id", groupId)
     ),
     readGroupRows<Preference>(() =>
       db.from("contacts")
