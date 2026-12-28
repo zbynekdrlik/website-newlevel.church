@@ -302,6 +302,7 @@
     </main>
 
     <script>
+      import { messageBodyLimit, normalizeMessageText } from "../../../supabase/functions/_shared/message_body";
       import { renderContactTemplate } from "../../../supabase/functions/_shared/message_template";
       import { normalizeEmailCtaUrl, REGISTRATION_URL } from "../../../supabase/functions/_shared/registration_url";
 
@@ -655,36 +656,6 @@
 
       function isValidEmail(value) {
         return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || "").trim());
-      }
-
-      function expandEmojiShortcodes(value) {
-        const emoji = {
-          smiling_face_with_tear: "🥲",
-          round_pushpin: "📍",
-          raised_hands: "🙌",
-          pray: "🙏",
-          folded_hands: "🙏",
-          tada: "🎉",
-          fire: "🔥",
-          heart: "❤️",
-          blue_heart: "💙",
-          white_heart: "🤍",
-          sparkles: "✨",
-          musical_note: "🎵",
-          notes: "🎶",
-          pizza: "🍕",
-          hamburger: "🍔",
-          game_die: "🎲",
-          soccer: "⚽",
-          star: "⭐",
-          warning: "⚠️",
-          point_right: "👉",
-          point_down: "👇",
-          wave: "👋",
-          smile: "😄",
-          slightly_smiling_face: "🙂",
-        };
-        return value.replace(/:([a-z0-9_+-]+):/gi, (match, key) => emoji[key.toLowerCase()] || match);
       }
 
       function updateCounts() {
@@ -1056,7 +1027,7 @@
 
       async function updateCampaign() {
         const sender = $("[data-sender]").value.trim();
-        const message = expandEmojiShortcodes($("[data-message]").value);
+        const message = normalizeMessageText($("[data-message]").value);
         const scheduledFor = localScheduledIso();
         if (!state.editingCampaignId) return;
         if (!/^[A-Za-z0-9]{1,11}$/.test(sender)) throw new Error("Meno odosielateľa musí mať 1-11 písmen alebo čísiel bez medzier.");
@@ -1078,7 +1049,7 @@
       }
 
       function updateSegmentPreview() {
-        const text = expandEmojiShortcodes($("[data-message]").value);
+        const text = normalizeMessageText($("[data-message]").value);
         const channels = selectedChannels();
         updateCampaignImagePreview();
         const eventDate = formatEventDate(state.event?.event_date || $("[data-event-date]").value || "");
@@ -1100,9 +1071,12 @@
         const single = hasUnicode ? 70 : 160;
         const multi = hasUnicode ? 67 : 153;
         const segments = chars <= single ? 1 : Math.ceil(chars / multi);
-        $("[data-segments]").textContent = selectedChannels().includes("sms")
-          ? `${chars} znakov, približne ${segments} SMS segment${segments === 1 ? "" : "y"}`
-          : `${chars} znakov`;
+        const limit = messageBodyLimit(channels, $("[data-whatsapp-mode]").value);
+        const length = preview.trim().length;
+        const count = `${length.toLocaleString("sk-SK")} / ${limit.toLocaleString("sk-SK")} znakov`;
+        const overLimit = text.length > limit || length > limit;
+        const segmentInfo = channels.includes("sms") ? `, približne ${segments} SMS segment${segments === 1 ? "" : "y"}` : "";
+        $("[data-segments]").textContent = `${overLimit ? "Prekročený limit · " : ""}${count}${segmentInfo}`;
         $("[data-preview]").textContent = preview || "Ukážka sa zobrazí po napísaní správy.";
         updateEmailSubjectPreview();
       }
@@ -1196,7 +1170,7 @@
         const channelLabels = selectedChannelLabels();
         const sender = $("[data-sender]").value.trim();
         const subject = $("[data-email-subject]").value.trim();
-        const message = expandEmojiShortcodes($("[data-message]").value);
+        const message = normalizeMessageText($("[data-message]").value);
         const whatsappMode = $("[data-whatsapp-mode]").value;
         const whatsappTemplateName = $("[data-whatsapp-template-name]").value.trim().toLowerCase();
         const whatsappTemplateLanguage = $("[data-whatsapp-template-language]").value.trim();
@@ -1308,7 +1282,7 @@
       async function sendTestSms() {
         const sender = $("[data-sender]").value.trim();
         const phone = $("[data-test-phone]").value.trim();
-        const message = renderPreviewTemplate(expandEmojiShortcodes($("[data-message]").value));
+        const message = renderPreviewTemplate(normalizeMessageText($("[data-message]").value));
         if (!phone) throw new Error("Zadaj testovacie telefónne číslo.");
         if (!/^[A-Za-z0-9]{1,11}$/.test(sender)) throw new Error("Meno odosielateľa musí mať 1-11 písmen alebo čísiel bez medzier.");
         if (!message.trim()) throw new Error("Napíš text SMS.");

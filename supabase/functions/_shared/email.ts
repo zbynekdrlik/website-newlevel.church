@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 
+import { MAX_EMAIL_BODY_LENGTH } from "./message_body.ts";
+
 export type EmailSendResult =
   | { ok: true; providerMessageId: string | null }
   | { ok: false; errorCode: string; errorMessage: string };
@@ -158,7 +160,7 @@ export async function sendEmail(
     };
   }
 
-  if (!safeText || safeText.length > 5000) {
+  if (!safeText || safeText.length > MAX_EMAIL_BODY_LENGTH) {
     return {
       ok: false,
       errorCode: "INVALID_BODY",

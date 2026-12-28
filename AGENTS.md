@@ -120,6 +120,9 @@
   verifies the apex DNS record before writing.
 - Outbound SMS, WhatsApp, and email rows are stored in
   `invitation.message_queue`.
+- Manual and test emails support 5,000 UTF-16 code units. The shared body
+  limits in `_shared/message_body.ts` also drive the editor. Reject oversized
+  text before queuing, including after filling in recipient details.
 - SMS admin groups combine private manual email imports with current registrations
   for one optional site event or Youth date. The `message_group_members` view
   reads submitted addresses (including family and baptism fields). Group-only

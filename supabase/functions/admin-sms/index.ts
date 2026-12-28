@@ -15,7 +15,12 @@ import {
   smsSegmentInfo,
   smsTestModeConfig,
 } from "../_shared/infobip.ts";
-import { expandSmsEmojiShortcodes } from "../_shared/emoji.ts";
+import {
+  MAX_EMAIL_BODY_LENGTH,
+  MAX_SHORT_MESSAGE_LENGTH,
+  messageBodyLimit,
+  normalizeMessageText,
+} from "../_shared/message_body.ts";
 import {
   dedupeMessageRecipients,
   dispatchDueMessages,
@@ -143,17 +148,16 @@ function nextFridayDate() {
 }
 
 function cleanText(value: unknown, maxLength: number) {
-  if (typeof value !== "string") return null;
-  const cleaned = expandSmsEmojiShortcodes(
-    value
-      .replace(/\r\n?/g, "\n")
-      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
-      .replace(/[ \t]+/g, " ")
-      .replace(/[ \t]*\n[ \t]*/g, "\n")
-      .replace(/\n{3,}/g, "\n\n")
-      .trim(),
-  );
-  return cleaned ? cleaned.slice(0, maxLength) : null;
+  return normalizeMessageText(value).slice(0, maxLength) || null;
+}
+
+function messageTooLong(req: Request, limit: number) {
+  return json(req, {
+    success: false,
+    error: `Text správy môže mať najviac ${
+      limit.toLocaleString("sk-SK")
+    } znakov vrátane doplnených údajov príjemcu.`,
+  }, 400);
 }
 
 function cleanUuidList(value: unknown) {
@@ -830,7 +834,10 @@ Deno.serve(async (req) => {
 
     if (action === "send_test") {
       const phone = cleanText(body.phone, 40);
-      const message = cleanText(body.message, 1000);
+      const message = normalizeMessageText(body.message);
+      if (message.length > MAX_SHORT_MESSAGE_LENGTH) {
+        return messageTooLong(req, MAX_SHORT_MESSAGE_LENGTH);
+      }
       const sender = normalizeSmsSender(body.sender);
       if (!phone || !message) {
         return json(req, {
@@ -862,7 +869,10 @@ Deno.serve(async (req) => {
     if (action === "send_test_email") {
       const email = cleanText(body.email, 254)?.toLowerCase() ?? "";
       const subject = cleanText(body.subject, 180) ?? "";
-      const message = cleanText(body.message, 5000) ?? "";
+      const message = normalizeMessageText(body.message);
+      if (message.length > MAX_EMAIL_BODY_LENGTH) {
+        return messageTooLong(req, MAX_EMAIL_BODY_LENGTH);
+      }
       const emailImagePath = body.emailImage
         ? cleanEmailImagePath(body.emailImage)
         : null;
@@ -935,9 +945,17 @@ Deno.serve(async (req) => {
     }
 
     if (action === "manual_send") {
+      const channels = cleanChannels(body.channels);
+      const whatsappMode = cleanWhatsAppMode(body.whatsappMode);
+      const needsFreeText = channels.some((channel) =>
+        channel !== "whatsapp"
+      ) ||
+        (channels.includes("whatsapp") && whatsappMode === "text");
+      const message = needsFreeText ? normalizeMessageText(body.message) : "";
+      const limit = messageBodyLimit(channels, whatsappMode);
+      if (message.length > limit) return messageTooLong(req, limit);
       const { event, contacts } = await messageAudience();
       const selectedIds = new Set(cleanUuidList(body.selectedContactIds));
-      const channels = cleanChannels(body.channels);
       const emailImagePath = body.emailImage
         ? cleanEmailImagePath(body.emailImage)
         : null;
@@ -952,7 +970,6 @@ Deno.serve(async (req) => {
           error: "Prepojená akcia nemá zverejnený odkaz na prihlášku.",
         }, 400);
       }
-      const whatsappMode = cleanWhatsAppMode(body.whatsappMode);
       const whatsappTemplateName = cleanWhatsAppTemplateName(
         body.whatsappTemplateName,
       );
@@ -963,7 +980,6 @@ Deno.serve(async (req) => {
         whatsappTemplateName,
         body.whatsappTemplateIncludesTime,
       );
-      const message = cleanText(body.message, 1000);
       const name = cleanText(body.name, 120) ?? "Manual message";
       const subject = cleanText(body.subject, 180) ??
         (isSiteEvent ? event.title : "New Level Youth");
@@ -1001,10 +1017,6 @@ Deno.serve(async (req) => {
           error: "Fotografiu sa nepodarilo načítať.",
         }, 400);
       }
-      const needsFreeText = channels.some((channel) =>
-        channel !== "whatsapp"
-      ) ||
-        (channels.includes("whatsapp") && whatsappMode === "text");
       if (needsFreeText && !message) {
         return json(req, { success: false, error: "Message is required" }, 400);
       }
@@ -1071,27 +1083,12 @@ Deno.serve(async (req) => {
       }
 
       const automationId = `manual-sms-${crypto.randomUUID()}`;
-      const { data: batch, error: batchError } = await admin
-        .schema("invitation")
-        .from("message_batches")
-        .insert({
-          event_id: event.id,
-          kind: "custom",
-          channel_strategy: channelStrategy(channels),
-          created_by: null,
-        })
-        .select("id")
-        .single();
-
-      if (batchError || !batch) throw new Error("Batch create failed");
-
       const queuedAt = new Date(scheduledFor).toISOString();
       const candidateRows = recipients.flatMap((contact: AudienceContact) => {
         const bodyText = message
           ? renderContactTemplate(message, contact, event, queuedAt)
           : `[WhatsApp template: ${whatsappTemplateName}]`;
         const baseRow = {
-          batch_id: batch.id,
           event_id: null,
           contact_id: groupId ? null : contact.id,
           ...(groupId ? { group_id: groupId } : {}),
@@ -1178,10 +1175,27 @@ Deno.serve(async (req) => {
         );
       }
 
+      if (rows.some((row) => row.body.trim().length > limit)) {
+        return messageTooLong(req, limit);
+      }
+      const { data: batch, error: batchError } = await admin
+        .schema("invitation")
+        .from("message_batches")
+        .insert({
+          event_id: event.id,
+          kind: "custom",
+          channel_strategy: channelStrategy(channels),
+          created_by: null,
+        })
+        .select("id")
+        .single();
+
+      if (batchError || !batch) throw new Error("Batch create failed");
+
       const { error: queueError } = await admin
         .schema("invitation")
         .from("message_queue")
-        .insert(rows);
+        .insert(rows.map((row) => ({ ...row, batch_id: batch.id })));
 
       if (queueError) {
         throw new Error(
@@ -1229,10 +1243,13 @@ Deno.serve(async (req) => {
     }
 
     if (action === "create_campaign") {
+      const message = normalizeMessageText(body.message);
+      if (message.length > MAX_SHORT_MESSAGE_LENGTH) {
+        return messageTooLong(req, MAX_SHORT_MESSAGE_LENGTH);
+      }
       const event = await getOrCreateEvent(admin, body);
       const audienceType = body.audienceType ?? "all_with_phone";
       const selectedIds = new Set(cleanUuidList(body.selectedContactIds));
-      const message = cleanText(body.message, 1000);
       const name = cleanText(body.name, 120) ?? "New Level SMS";
       const sender = normalizeSmsSender(body.sender);
       const scheduledFor = body.sendNow
@@ -1418,10 +1435,13 @@ Deno.serve(async (req) => {
     }
 
     if (action === "update_campaign") {
+      const message = normalizeMessageText(body.message);
+      if (message.length > MAX_SHORT_MESSAGE_LENGTH) {
+        return messageTooLong(req, MAX_SHORT_MESSAGE_LENGTH);
+      }
       const campaignId = cleanUuid(body.campaignId);
       const event = await getOrCreateEvent(admin, body);
       const audienceType = body.audienceType ?? "all_with_phone";
-      const message = cleanText(body.message, 1000);
       const sender = normalizeSmsSender(body.sender);
       const scheduledFor = cleanText(body.scheduledFor, 40);
 
