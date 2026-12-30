@@ -80,7 +80,9 @@
   `src/content/homepage/upcoming-events.json`. Poster images live under
   `public/images/events/`. Omit `registrationUrl` for announcements shown
   directly in the list without a form or poster link. The optional `url`
-  points to the venue's map/contact page. The browser hides past events using the
+  points to the venue's map/contact page. Set `showOnHomepage` to false to
+  remove an event from the homepage while keeping its shared registration link.
+  The browser hides past events using the
   `Europe/Bratislava` calendar date so a static deployment does not go stale.
 - The Chlapský večer share link is `/akcie/chlapsky-vecer/#prihlaska`.
   Its form calls Cloudflare `functions/api/register-event.js`, which forwards

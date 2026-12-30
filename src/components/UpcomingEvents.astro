@@ -3,6 +3,8 @@ import upcomingEvents from '../content/homepage/upcoming-events.json';
 import general from '../content/settings/general.json';
 
 import { formatEventDate } from '../utils/site-events';
+
+const listedEvents = upcomingEvents.events.filter((event) => event.showOnHomepage !== false);
 ---
 
 <section class="editorial-section editorial-events" id="akcie" aria-labelledby="events-heading" data-upcoming-events>
@@ -11,7 +13,7 @@ import { formatEventDate } from '../utils/site-events';
     <h2 class="editorial-display editorial-section__title" id="events-heading">NAJBLIŽŠIE <span>AKCIE.</span></h2>
 
     <div class="editorial-events__list" data-event-list>
-      {upcomingEvents.events.map((event) => {
+      {listedEvents.map((event) => {
         const posterLink = event.registrationUrl
           ? { href: event.image, target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Zobraziť plagát: ' + event.title }
           : undefined;
